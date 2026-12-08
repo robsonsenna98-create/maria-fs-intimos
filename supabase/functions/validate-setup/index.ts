@@ -214,19 +214,19 @@ serve(async (req) => {
       }
     }
 
-    // 2. Check Lovable AI Key
-    const lovableApiKey = Deno.env.get('LOVABLE_API_KEY');
-    if (lovableApiKey && lovableApiKey.length > 10) {
+    // 2. Check Gemini AI Key (chave de IA)
+    const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
+    if (geminiApiKey && geminiApiKey.length > 10) {
       results.push({
-        component: 'lovable_ai',
+        component: 'gemini_ai',
         status: 'ok',
-        message: 'Lovable AI configurada',
+        message: 'Chave de IA (Gemini) configurada',
       });
     } else {
       results.push({
-        component: 'lovable_ai',
+        component: 'gemini_ai',
         status: 'error',
-        message: 'LOVABLE_API_KEY não configurada',
+        message: 'GEMINI_API_KEY não está configurada',
         details: 'A IA não funcionará sem esta chave',
       });
     }

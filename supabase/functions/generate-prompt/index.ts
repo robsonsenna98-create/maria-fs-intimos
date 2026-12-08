@@ -65,9 +65,9 @@ Deno.serve(async (req) => {
       );
     }
 
-    const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
-    if (!LOVABLE_API_KEY) {
-      throw new Error('LOVABLE_API_KEY not configured');
+    const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY');
+    if (!GEMINI_API_KEY) {
+      throw new Error('GEMINI_API_KEY not configured');
     }
 
     // Template do prompt que será preenchido
@@ -190,16 +190,16 @@ INFORMAÇÕES DO USUÁRIO:
 
 Gere o prompt completo preenchido, mantendo TODA a estrutura XML e substituindo apenas os placeholders:`;
 
-    // Chamar Lovable AI Gateway com Gemini 3 Pro
-    console.log('[generate-prompt] Chamando Lovable AI Gateway...');
-    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+    // Chamar Google Gemini direto (endpoint compatível com OpenAI)
+    console.log('[generate-prompt] Chamando Gemini...');
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+        'Authorization': `Bearer ${GEMINI_API_KEY}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'google/gemini-3-pro-preview',
+        model: 'gemini-2.5-pro',
         messages: [
           { role: 'user', content: metaPrompt }
         ],
@@ -208,7 +208,7 @@ Gere o prompt completo preenchido, mantendo TODA a estrutura XML e substituindo 
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('[generate-prompt] AI Gateway error:', response.status, errorText);
+      console.error('[generate-prompt] Gemini error:', response.status, errorText);
       
       if (response.status === 429) {
         return new Response(
@@ -218,12 +218,12 @@ Gere o prompt completo preenchido, mantendo TODA a estrutura XML e substituindo 
       }
       if (response.status === 402) {
         return new Response(
-          JSON.stringify({ error: 'Créditos insuficientes. Adicione créditos ao seu workspace Lovable.' }),
+          JSON.stringify({ error: 'Créditos insuficientes no provedor de IA.' }),
           { status: 402, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
       
-      throw new Error(`AI Gateway error: ${response.status}`);
+      throw new Error(`Gemini error: ${response.status}`);
     }
 
     const data = await response.json();

@@ -6,8 +6,6 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const LOVABLE_AI_URL = "https://ai.gateway.lovable.dev/v1/audio/transcriptions";
-
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -15,7 +13,6 @@ serve(async (req) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
   const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-  const lovableApiKey = Deno.env.get('LOVABLE_API_KEY')!;
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
   try {
@@ -126,8 +123,7 @@ serve(async (req) => {
           supabase,
           messages,
           dbMessages,
-          ownerSettings,
-          lovableApiKey
+          ownerSettings
         );
 
         console.log(`[MessageGrouper] Combined content for ${phoneNumber}:`, combinedContent.substring(0, 200));
@@ -233,13 +229,15 @@ serve(async (req) => {
   }
 });
 
-// Combine content from multiple messages and transcribe audio
+// Combine content from multiple messages.
+// Áudio: o Gemini não oferece endpoint de transcrição compatível com Whisper,
+// então mensagens de áudio são ignoradas no agrupamento (sem falhar o fluxo).
+// A transcrição pode ser religada depois com um provedor próprio (ex.: OpenAI Whisper).
 async function combineAndTranscribeMessages(
   supabase: any,
   queueMessages: any[],
   dbMessages: any[],
-  settings: any,
-  lovableApiKey: string
+  settings: any
 ): Promise<string> {
   const contentParts: string[] = [];
 
@@ -252,24 +250,11 @@ async function combineAndTranscribeMessages(
 
     let content = dbMsg.content || '';
 
-    // Handle audio transcription
+    // Áudio: sem provedor de transcrição configurado (o Gemini não
+    // transcreve áudio). O conteúdo do áudio é ignorado no agrupamento e o
+    // fluxo segue normalmente com as mensagens de texto.
     if (messageData.type === 'audio') {
-      const audioMediaId = messageData.audio?.id;
-      if (audioMediaId && settings?.whatsapp_access_token && lovableApiKey) {
-        console.log('[MessageGrouper] Transcribing audio:', audioMediaId);
-        const audioBuffer = await downloadWhatsAppMedia(settings, audioMediaId);
-        if (audioBuffer) {
-          const transcription = await transcribeAudio(audioBuffer, lovableApiKey);
-          if (transcription) {
-            content = transcription;
-            // Update the message in database with transcription
-            await supabase
-              .from('messages')
-              .update({ content: transcription })
-              .eq('id', dbMsg.id);
-          }
-        }
-      }
+      console.log('[MessageGrouper] Mensagem de áudio sem transcrição disponível; ignorando no agrupamento:', dbMsg.id);
     }
 
     if (content && content !== '[áudio - processando transcrição...]') {
@@ -280,89 +265,7 @@ async function combineAndTranscribeMessages(
   return contentParts.join('\n');
 }
 
-// Download media from WhatsApp API
-async function downloadWhatsAppMedia(settings: any, mediaId: string): Promise<ArrayBuffer | null> {
-  if (!settings?.whatsapp_access_token) {
-    console.error('[MessageGrouper] No WhatsApp access token configured');
-    return null;
-  }
 
-  try {
-    const mediaInfoResponse = await fetch(
-      `https://graph.facebook.com/v18.0/${mediaId}`,
-      {
-        headers: {
-          'Authorization': `Bearer ${settings.whatsapp_access_token}`
-        }
-      }
-    );
-
-    if (!mediaInfoResponse.ok) {
-      console.error('[MessageGrouper] Failed to get media info:', await mediaInfoResponse.text());
-      return null;
-    }
-
-    const mediaInfo = await mediaInfoResponse.json();
-    const mediaUrl = mediaInfo.url;
-
-    if (!mediaUrl) {
-      console.error('[MessageGrouper] No media URL in response');
-      return null;
-    }
-
-    const mediaResponse = await fetch(mediaUrl, {
-      headers: {
-        'Authorization': `Bearer ${settings.whatsapp_access_token}`
-      }
-    });
-
-    if (!mediaResponse.ok) {
-      console.error('[MessageGrouper] Failed to download media:', await mediaResponse.text());
-      return null;
-    }
-
-    return await mediaResponse.arrayBuffer();
-  } catch (error) {
-    console.error('[MessageGrouper] Error downloading media:', error);
-    return null;
-  }
-}
-
-// Transcribe audio using Lovable AI Gateway (Whisper)
-async function transcribeAudio(audioBuffer: ArrayBuffer, lovableApiKey: string): Promise<string | null> {
-  try {
-    console.log('[MessageGrouper] Transcribing audio, size:', audioBuffer.byteLength, 'bytes');
-
-    const formData = new FormData();
-    const audioBlob = new Blob([audioBuffer], { type: 'audio/ogg' });
-    formData.append('file', audioBlob, 'audio.ogg');
-    formData.append('model', 'whisper-1');
-    formData.append('language', 'pt');
-
-    const response = await fetch(LOVABLE_AI_URL, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${lovableApiKey}`
-      },
-      body: formData
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('[MessageGrouper] Transcription error:', response.status, errorText);
-      return null;
-    }
-
-    const result = await response.json();
-    const transcription = result.text;
-    
-    console.log('[MessageGrouper] Transcription result:', transcription);
-    return transcription || null;
-  } catch (error) {
-    console.error('[MessageGrouper] Error transcribing audio:', error);
-    return null;
-  }
-}
 
 // Schedule next processing if there are pending messages with future process_after
 async function scheduleNextProcessing(

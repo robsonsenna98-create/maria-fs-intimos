@@ -13,7 +13,9 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const LOVABLE_AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
+// Provedor de IA: Google Gemini direto (endpoint compatível com OpenAI).
+// A chave é o segredo de edge function GEMINI_API_KEY (nunca hardcode).
+const GEMINI_AI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const ELEVENLABS_API_URL = "https://api.elevenlabs.io/v1/text-to-speech";
 
 // Tool definition for appointment creation
@@ -183,10 +185,14 @@ serve(async (req) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
   const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-  const lovableApiKey = Deno.env.get('LOVABLE_API_KEY')!;
+  const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
   try {
+    if (!geminiApiKey) {
+      throw new Error('GEMINI_API_KEY não está configurada. A IA não funcionará.');
+    }
+
     console.log('[Maria] Starting orchestration...');
 
     // Claim batch of messages to process
@@ -320,7 +326,7 @@ serve(async (req) => {
           has_elevenlabs: !!effectiveSettings.elevenlabs_api_key,
         });
         
-        await processQueueItem(supabase, lovableApiKey, item, systemPrompt, effectiveSettings);
+        await processQueueItem(supabase, geminiApiKey, item, systemPrompt, effectiveSettings);
         
         // Mark as completed
         await supabase
@@ -1007,7 +1013,7 @@ function formatRecommendationMessage(
 
 async function processQueueItem(
   supabase: any,
-  lovableApiKey: string,
+  geminiApiKey: string,
   item: any,
   systemPrompt: string,
   settings: any
@@ -1084,7 +1090,7 @@ async function processQueueItem(
   // Process template variables ({{ data_hora }}, {{ dia_semana }}, etc.)
   const processedPrompt = processPromptTemplate(enhancedSystemPrompt, conversation.contact);
 
-  console.log('[Maria] Calling Lovable AI...');
+  console.log('[Maria] Calling Gemini AI...');
 
   // Get AI model settings based on user configuration
   const aiSettings = getModelSettings(settings, conversationHistory, message, conversation.contact, clientMemory);
@@ -1119,11 +1125,11 @@ async function processQueueItem(
     requestBody.tool_choice = "auto";
   }
 
-  // Call Lovable AI Gateway
-  const aiResponse = await fetch(LOVABLE_AI_URL, {
+  // Call Google Gemini (OpenAI-compatible endpoint)
+  const aiResponse = await fetch(GEMINI_AI_URL, {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${lovableApiKey}`,
+      'Authorization': `Bearer ${geminiApiKey}`,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify(requestBody)
@@ -1137,7 +1143,7 @@ async function processQueueItem(
       throw new Error('Rate limit exceeded, will retry later');
     }
     if (aiResponse.status === 402) {
-      throw new Error('Payment required - please add credits');
+      throw new Error('Payment required - verifique os créditos da chave Gemini');
     }
     throw new Error(`AI error: ${aiResponse.status}`);
   }
@@ -1608,15 +1614,15 @@ function getModelSettings(
   
   switch (modelMode) {
     case 'flash':
-      return { model: 'google/gemini-2.5-flash', temperature: 0.7 };
+      return { model: 'gemini-2.5-flash', temperature: 0.7 };
     case 'pro':
-      return { model: 'google/gemini-2.5-pro', temperature: 0.7 };
+      return { model: 'gemini-2.5-pro', temperature: 0.7 };
     case 'pro3':
-      return { model: 'google/gemini-3-pro-preview', temperature: 0.7 };
+      return { model: 'gemini-2.5-pro', temperature: 0.7 };
     case 'adaptive':
       return getAdaptiveSettings(conversationHistory, message, contact, clientMemory);
     default:
-      return { model: 'google/gemini-2.5-flash', temperature: 0.7 };
+      return { model: 'gemini-2.5-flash', temperature: 0.7 };
   }
 }
 
@@ -1627,7 +1633,7 @@ function getAdaptiveSettings(
   clientMemory: any
 ): { model: string; temperature: number } {
   const defaultSettings = {
-    model: 'google/gemini-2.5-flash',
+    model: 'gemini-2.5-flash',
     temperature: 0.7
   };
 
@@ -1649,35 +1655,35 @@ function getAdaptiveSettings(
 
   if (isComplaint || isUrgent) {
     return {
-      model: 'google/gemini-2.5-pro',
+      model: 'gemini-2.5-pro',
       temperature: 0.3
     };
   }
 
   if (isSales && qualificationScore > 50) {
     return {
-      model: 'google/gemini-2.5-flash',
+      model: 'gemini-2.5-flash',
       temperature: 0.5
     };
   }
 
   if (isTechnical) {
     return {
-      model: 'google/gemini-2.5-pro',
+      model: 'gemini-2.5-pro',
       temperature: 0.4
     };
   }
 
   if (messageCount < 5) {
     return {
-      model: 'google/gemini-2.5-flash',
+      model: 'gemini-2.5-flash',
       temperature: 0.8
     };
   }
 
   if (messageCount > 15) {
     return {
-      model: 'google/gemini-2.5-flash',
+      model: 'gemini-2.5-flash',
       temperature: 0.5
     };
   }
