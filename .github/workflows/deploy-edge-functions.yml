@@ -19,4 +19,4 @@ jobs:
         with:
           version: latest
       - name: Deploy edge functions
-        run: supabase functions deploy --project-ref dcqgardkrwktojzmlzde --use-api
+        run: supabase functions deploy --project-ref dcqgardkrwktojzmlzde --use-api --yes
