@@ -69,11 +69,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
-    
+
+    // First-run init also on sign-in, not only on sign-up: Robson's auth
+    // user was created in the Supabase dashboard, so signUp (the only
+    // previous caller of initialize-system) never ran for him. The
+    // function is idempotent, so re-running it for an existing user is
+    // safe; a failure here must not block the login itself.
+    if (!error && data.user) {
+      try {
+        await supabase.functions.invoke('initialize-system', {
+          body: { user_id: data.user.id },
+        });
+        console.log('System initialized for user on sign-in');
+      } catch (initError) {
+        console.error('Error initializing system on sign-in:', initError);
+      }
+    }
+
     return { error: error as Error | null };
   };
 

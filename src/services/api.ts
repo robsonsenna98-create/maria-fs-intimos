@@ -554,10 +554,15 @@ export const api = {
    */
   createTeam: async (team: { name: string; description?: string; color?: string }) => {
     const userId = await getCurrentUserId();
-    
+    // CRM teams.org_id is NOT NULL — read it from the user's CRM profile.
+    const { data: profile } = await supabase.from('profiles').select('org_id').eq('id', userId).maybeSingle();
+    const orgId = (profile as any)?.org_id;
+    if (!orgId) throw new Error('Usuário sem empresa (org_id) — não é possível criar a equipe.');
+
     const { data, error } = await supabase
       .from('teams')
       .insert({
+        org_id: orgId,
         name: team.name,
         description: team.description,
         color: team.color || '#3b82f6',
@@ -896,7 +901,21 @@ export const api = {
 
   createPipelineStage: async (stage: { title: string; color: string; isAiManaged?: boolean; aiTriggerCriteria?: string }): Promise<any> => {
     const userId = await getCurrentUserId();
-    
+
+    // CRM pipeline_stages requires org_id, pipeline_id and name (NOT NULL).
+    const { data: profile } = await supabase.from('profiles').select('org_id').eq('id', userId).maybeSingle();
+    const orgId = (profile as any)?.org_id;
+    if (!orgId) throw new Error('Usuário sem empresa (org_id) — não é possível criar o estágio.');
+    const { data: pipeline } = await supabase
+      .from('pipelines')
+      .select('id')
+      .eq('org_id', orgId)
+      .order('is_default', { ascending: false })
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (!pipeline) throw new Error('Nenhum pipeline encontrado para a empresa — faça login novamente para inicializar o sistema.');
+
     // Get the highest position for all active stages
     const { data: stages } = await supabase
       .from('pipeline_stages')
@@ -910,7 +929,11 @@ export const api = {
     const { data, error } = await supabase
       .from('pipeline_stages')
       .insert({
+        org_id: orgId,
+        pipeline_id: (pipeline as any).id,
+        name: stage.title,
         title: stage.title,
+        order: nextPosition,
         color: stage.color,
         position: nextPosition,
         is_system: false,

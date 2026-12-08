@@ -5,6 +5,12 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+// Shared Supabase project (crm-fs-intimos) — Maria shares the CRM database.
+// The CRM schema is canonical: profiles is keyed by id (= auth.users id,
+// NO user_id column), pipelines/pipeline_stages/teams are org-scoped
+// (org_id NOT NULL) and pipeline_stages also requires pipeline_id and name.
+const FS_ORG_ID = 'b31c93c3-526b-4681-a8a3-3611cb67b096'; // FS Íntimos
+
 // Generate a unique verify token
 function generateVerifyToken(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -146,7 +152,6 @@ Nome: {{ cliente_nome }} | Telefone: {{ cliente_telefone }}
 </system_instruction>`;
 
 // Default nina_settings values for a fresh system
-// company_name e sdr_name vazios para preencher no onboarding.
 const DEFAULT_NINA_SETTINGS = {
   is_active: true,
   auto_response_enabled: true,
@@ -162,8 +167,8 @@ const DEFAULT_NINA_SETTINGS = {
   adaptive_response_enabled: true,
   ai_scheduling_enabled: true,
   route_all_to_receiver_enabled: false,
-  company_name: '',
-  sdr_name: '',
+  company_name: 'FS Íntimos',
+  sdr_name: 'Maria',
   system_prompt_override: DEFAULT_SYSTEM_PROMPT,
 };
 
@@ -201,10 +206,11 @@ Deno.serve(async (req) => {
 
     console.log('[initialize-system] Initializing for user:', userId);
 
-    const results = {
+    const results: Record<string, any> = {
       profile: { initialized: false, existed: false },
       user_role: { assigned: false, role: '', existed: false },
       nina_settings: { initialized: false, existed: false, isFirstUser: false },
+      pipeline: { initialized: false, existed: false, id: '' },
       pipeline_stages: { initialized: false, existed: false, count: 0 },
       tag_definitions: { initialized: false, existed: false, count: 0 },
       teams: { initialized: false, existed: false, count: 0 },
@@ -212,29 +218,43 @@ Deno.serve(async (req) => {
       verify_token: { generated: false, token: '' },
     };
 
-    // 0. Ensure profile exists for this user
+    // 0. Ensure profile exists for this user — CRM profiles is keyed by
+    // id (= auth.users id). There is NO user_id column and the name column
+    // is `name` (not full_name). Idempotent: existing profile is kept, and
+    // a missing org_id is backfilled to the FS Íntimos org.
     console.log('[initialize-system] Checking profile for user...');
     const { data: existingProfile } = await supabase
       .from('profiles')
-      .select('id')
-      .eq('user_id', userId)
+      .select('id, org_id')
+      .eq('id', userId)
       .maybeSingle();
 
     if (existingProfile) {
       console.log('[initialize-system] Profile already exists for user');
       results.profile.existed = true;
+      if (!(existingProfile as any).org_id) {
+        const { error: orgError } = await supabase
+          .from('profiles')
+          .update({ org_id: FS_ORG_ID })
+          .eq('id', userId);
+        if (orgError) console.error('[initialize-system] Error backfilling profile org_id:', orgError);
+        else console.log('[initialize-system] Profile org_id backfilled to FS Íntimos');
+      }
     } else {
       console.log('[initialize-system] Creating profile for user...');
       const { data: userData } = await supabase.auth.admin.getUserById(userId);
       const fullName = userData?.user?.user_metadata?.full_name ||
+                       userData?.user?.user_metadata?.name ||
                        userData?.user?.email?.split('@')[0] ||
                        'Usuário';
 
       const { error: profileError } = await supabase
         .from('profiles')
         .insert({
-          user_id: userId,
-          full_name: fullName,
+          id: userId,
+          email: userData?.user?.email ?? null,
+          name: fullName,
+          org_id: FS_ORG_ID,
         });
 
       if (profileError) {
@@ -258,79 +278,60 @@ Deno.serve(async (req) => {
       .limit(1)
       .maybeSingle();
 
-    if (existingGlobalSettings) {
-      // System already configured - this is NOT the first user
-      console.log('[initialize-system] Global settings already exist - not first user');
-      results.nina_settings.existed = true;
-      results.nina_settings.isFirstUser = false;
+    const isFirstUser = !existingGlobalSettings;
+    results.nina_settings.isFirstUser = isFirstUser;
 
-      // Just return the existing verify token
-      results.verify_token.token = existingGlobalSettings.whatsapp_verify_token || '';
+    // Assign a role if the user doesn't have one yet for the FS org.
+    // CRM user_roles is UNIQUE(user_id, org_id) with roles
+    // owner/admin/member — never insert the Maria-only role 'user' and
+    // never insert without org_id. An existing role (e.g. Robson = admin)
+    // is kept untouched.
+    const { data: existingRole } = await supabase
+      .from('user_roles')
+      .select('id, role')
+      .eq('user_id', userId)
+      .eq('org_id', FS_ORG_ID)
+      .maybeSingle();
 
-      // Don't create any more default data - system is already configured
-      console.log('[initialize-system] System already initialized, skipping default data creation');
-
-      // Assign 'user' role if user doesn't have any role yet
-      const { data: existingRole } = await supabase
-        .from('user_roles')
-        .select('id, role')
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (existingRole) {
-        console.log('[initialize-system] User already has role:', existingRole.role);
-        results.user_role.existed = true;
-        results.user_role.role = existingRole.role;
-      } else {
-        console.log('[initialize-system] Assigning user role to subsequent user...');
-        const { error: roleError } = await supabase
-          .from('user_roles')
-          .insert({
-            user_id: userId,
-            role: 'user',
-          });
-
-        if (roleError) {
-          if (roleError.code === '23505') {
-            console.log('[initialize-system] User already has role (race condition)');
-            results.user_role.existed = true;
-          } else {
-            console.error('[initialize-system] Error assigning user role:', roleError);
-          }
-        } else {
-          results.user_role.assigned = true;
-          results.user_role.role = 'user';
-          console.log('[initialize-system] User role assigned');
-        }
-      }
-
+    if (existingRole) {
+      console.log('[initialize-system] User already has role:', (existingRole as any).role);
+      results.user_role.existed = true;
+      results.user_role.role = (existingRole as any).role;
     } else {
-      // This IS the first user - create all default data (globally, without user_id)
-      console.log('[initialize-system] No global settings found - this is the FIRST user!');
-      results.nina_settings.isFirstUser = true;
-
-      // Assign 'admin' role to the first user
-      console.log('[initialize-system] Assigning admin role to first user...');
+      const roleToAssign = isFirstUser ? 'admin' : 'member';
+      console.log(`[initialize-system] Assigning ${roleToAssign} role...`);
       const { error: roleError } = await supabase
         .from('user_roles')
         .insert({
           user_id: userId,
-          role: 'admin',
+          org_id: FS_ORG_ID,
+          role: roleToAssign,
         });
 
       if (roleError) {
         if (roleError.code === '23505') {
-          console.log('[initialize-system] User already has admin role (race condition)');
+          console.log('[initialize-system] User already has role (race condition)');
           results.user_role.existed = true;
-          results.user_role.role = 'admin';
         } else {
-          console.error('[initialize-system] Error assigning admin role:', roleError);
+          console.error('[initialize-system] Error assigning user role:', roleError);
         }
       } else {
         results.user_role.assigned = true;
-        results.user_role.role = 'admin';
-        console.log('[initialize-system] Admin role assigned to first user');
+        results.user_role.role = roleToAssign;
+        console.log('[initialize-system] User role assigned:', roleToAssign);
       }
+    }
+
+    if (existingGlobalSettings) {
+      // System already configured - just return the existing verify token.
+      // Don't create any more default data.
+      console.log('[initialize-system] Global settings already exist - not first user');
+      results.nina_settings.existed = true;
+      results.verify_token.token = (existingGlobalSettings as any).whatsapp_verify_token || '';
+      console.log('[initialize-system] System already initialized, skipping default data creation');
+    } else {
+      // This IS the first user - create all default data (globally).
+      console.log('[initialize-system] No global settings found - this is the FIRST user!');
 
       // Create global nina_settings (user_id = NULL for global access)
       const newToken = generateVerifyToken();
@@ -357,100 +358,183 @@ Deno.serve(async (req) => {
         console.log('[initialize-system] Global nina_settings created');
       }
 
-      // Create global pipeline_stages (user_id = NULL)
-      console.log('[initialize-system] Creating global pipeline_stages...');
-      const stagesWithoutUserId = DEFAULT_PIPELINE_STAGES.map(stage => ({
-        ...stage,
-        user_id: null,
-      }));
+      // Ensure the CRM pipeline exists (pipelines.org_id is NOT NULL and
+      // pipeline_stages.pipeline_id is NOT NULL). Reuse the org's default
+      // pipeline if one already exists — never duplicate it.
+      console.log('[initialize-system] Ensuring pipeline for FS Íntimos...');
+      let pipelineId: string | null = null;
+      const { data: existingPipeline } = await supabase
+        .from('pipelines')
+        .select('id')
+        .eq('org_id', FS_ORG_ID)
+        .order('is_default', { ascending: false })
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
 
-      const { error: stagesError } = await supabase
+      if (existingPipeline) {
+        pipelineId = (existingPipeline as any).id;
+        results.pipeline.existed = true;
+        results.pipeline.id = pipelineId;
+        console.log('[initialize-system] Reusing existing pipeline:', pipelineId);
+      } else {
+        const { data: newPipeline, error: pipelineError } = await supabase
+          .from('pipelines')
+          .insert({
+            org_id: FS_ORG_ID,
+            name: 'Vendas FS Íntimos',
+            currency: 'BRL',
+            is_default: true,
+          })
+          .select('id')
+          .single();
+
+        if (pipelineError) {
+          console.error('[initialize-system] Error creating pipeline:', pipelineError);
+          throw pipelineError;
+        }
+        pipelineId = (newPipeline as any).id;
+        results.pipeline.initialized = true;
+        results.pipeline.id = pipelineId;
+        console.log('[initialize-system] Pipeline created:', pipelineId);
+      }
+
+      // Create pipeline stages for that pipeline. CRM pipeline_stages
+      // requires org_id, pipeline_id and name (NOT NULL); the Maria
+      // columns title/position/is_system/is_ai_managed/ai_trigger_criteria/
+      // is_active/user_id were added by the shared-schema adaptation.
+      // Idempotent: skip if this pipeline already has stages.
+      console.log('[initialize-system] Checking pipeline_stages...');
+      const { count: existingStagesCount } = await supabase
         .from('pipeline_stages')
-        .insert(stagesWithoutUserId);
+        .select('id', { count: 'exact', head: true })
+        .eq('pipeline_id', pipelineId);
 
-      if (stagesError) {
-        if (stagesError.code === '23505') {
-          console.log('[initialize-system] pipeline_stages already exist (race condition)');
-          results.pipeline_stages.existed = true;
-        } else {
+      if (existingStagesCount && existingStagesCount > 0) {
+        console.log('[initialize-system] pipeline_stages already exist, skipping');
+        results.pipeline_stages.existed = true;
+        results.pipeline_stages.count = existingStagesCount;
+      } else {
+        const stagesToInsert = DEFAULT_PIPELINE_STAGES.map((stage) => ({
+          org_id: FS_ORG_ID,
+          pipeline_id: pipelineId,
+          name: stage.title,
+          title: stage.title,
+          order: stage.position,
+          position: stage.position,
+          color: stage.color,
+          is_system: stage.is_system,
+          is_active: true,
+          is_ai_managed: stage.is_ai_managed,
+          ai_trigger_criteria: (stage as any).ai_trigger_criteria ?? null,
+          user_id: null,
+        }));
+
+        const { error: stagesError } = await supabase
+          .from('pipeline_stages')
+          .insert(stagesToInsert);
+
+        if (stagesError) {
           console.error('[initialize-system] Error creating pipeline_stages:', stagesError);
+        } else {
+          results.pipeline_stages.initialized = true;
+          results.pipeline_stages.count = DEFAULT_PIPELINE_STAGES.length;
+          console.log(`[initialize-system] Created ${DEFAULT_PIPELINE_STAGES.length} pipeline stages`);
         }
-      } else {
-        results.pipeline_stages.initialized = true;
-        results.pipeline_stages.count = DEFAULT_PIPELINE_STAGES.length;
-        console.log(`[initialize-system] Created ${DEFAULT_PIPELINE_STAGES.length} global pipeline stages`);
       }
 
-      // Create global tag_definitions (user_id = NULL)
-      console.log('[initialize-system] Creating global tag_definitions...');
-      const tagsWithoutUserId = DEFAULT_TAG_DEFINITIONS.map(tag => ({
-        ...tag,
-        user_id: null,
-      }));
-
-      const { error: tagsError } = await supabase
+      // Create tag_definitions (user_id = NULL = global). The shared DB
+      // already seeds 21 tags, so insert only the keys that are missing.
+      console.log('[initialize-system] Checking tag_definitions...');
+      const { data: existingTags } = await supabase
         .from('tag_definitions')
-        .insert(tagsWithoutUserId);
+        .select('key')
+        .is('user_id', null);
+      const existingKeys = new Set((existingTags ?? []).map((t: any) => t.key));
+      const missingTags = DEFAULT_TAG_DEFINITIONS
+        .filter((tag) => !existingKeys.has(tag.key))
+        .map((tag) => ({ ...tag, user_id: null }));
 
-      if (tagsError) {
-        if (tagsError.code === '23505') {
-          console.log('[initialize-system] tag_definitions already exist (race condition)');
-          results.tag_definitions.existed = true;
-        } else {
+      if (missingTags.length === 0) {
+        console.log('[initialize-system] tag_definitions already complete, skipping');
+        results.tag_definitions.existed = true;
+        results.tag_definitions.count = existingKeys.size;
+      } else {
+        const { error: tagsError } = await supabase
+          .from('tag_definitions')
+          .insert(missingTags);
+
+        if (tagsError) {
           console.error('[initialize-system] Error creating tag_definitions:', tagsError);
+        } else {
+          results.tag_definitions.initialized = true;
+          results.tag_definitions.count = missingTags.length;
+          console.log(`[initialize-system] Created ${missingTags.length} tag definitions`);
         }
-      } else {
-        results.tag_definitions.initialized = true;
-        results.tag_definitions.count = DEFAULT_TAG_DEFINITIONS.length;
-        console.log(`[initialize-system] Created ${DEFAULT_TAG_DEFINITIONS.length} global tag definitions`);
       }
 
-      // Create global teams (user_id = NULL)
-      console.log('[initialize-system] Creating global teams...');
-      const teamsWithoutUserId = DEFAULT_TEAMS.map(team => ({
-        ...team,
-        user_id: null,
-      }));
-
-      const { error: teamsError } = await supabase
+      // Create teams for the FS org (teams.org_id is NOT NULL in the CRM).
+      // Idempotent: insert only team names the org does not have yet.
+      console.log('[initialize-system] Checking teams...');
+      const { data: existingTeams } = await supabase
         .from('teams')
-        .insert(teamsWithoutUserId);
+        .select('name')
+        .eq('org_id', FS_ORG_ID);
+      const existingTeamNames = new Set((existingTeams ?? []).map((t: any) => t.name));
+      const missingTeams = DEFAULT_TEAMS
+        .filter((team) => !existingTeamNames.has(team.name))
+        .map((team) => ({
+          ...team,
+          org_id: FS_ORG_ID,
+          user_id: null,
+        }));
 
-      if (teamsError) {
-        if (teamsError.code === '23505') {
-          console.log('[initialize-system] teams already exist (race condition)');
-          results.teams.existed = true;
-        } else {
-          console.error('[initialize-system] Error creating teams:', teamsError);
-        }
+      if (missingTeams.length === 0) {
+        console.log('[initialize-system] teams already exist, skipping');
+        results.teams.existed = true;
+        results.teams.count = existingTeamNames.size;
       } else {
-        results.teams.initialized = true;
-        results.teams.count = DEFAULT_TEAMS.length;
-        console.log(`[initialize-system] Created ${DEFAULT_TEAMS.length} global teams`);
+        const { error: teamsError } = await supabase
+          .from('teams')
+          .insert(missingTeams);
+
+        if (teamsError) {
+          console.error('[initialize-system] Error creating teams:', teamsError);
+        } else {
+          results.teams.initialized = true;
+          results.teams.count = missingTeams.length;
+          console.log(`[initialize-system] Created ${missingTeams.length} teams`);
+        }
       }
 
-      // Create global team_functions (user_id = NULL)
-      console.log('[initialize-system] Creating global team_functions...');
-      const functionsWithoutUserId = DEFAULT_TEAM_FUNCTIONS.map(func => ({
-        ...func,
-        user_id: null,
-      }));
-
-      const { error: functionsError } = await supabase
+      // Create team_functions (global, user_id = NULL). The shared DB
+      // already seeds 5 functions, so insert only the names that are missing.
+      console.log('[initialize-system] Checking team_functions...');
+      const { data: existingFunctions } = await supabase
         .from('team_functions')
-        .insert(functionsWithoutUserId);
+        .select('name')
+        .is('user_id', null);
+      const existingFunctionNames = new Set((existingFunctions ?? []).map((f: any) => f.name));
+      const missingFunctions = DEFAULT_TEAM_FUNCTIONS
+        .filter((func) => !existingFunctionNames.has(func.name))
+        .map((func) => ({ ...func, user_id: null }));
 
-      if (functionsError) {
-        if (functionsError.code === '23505') {
-          console.log('[initialize-system] team_functions already exist (race condition)');
-          results.team_functions.existed = true;
-        } else {
-          console.error('[initialize-system] Error creating team_functions:', functionsError);
-        }
+      if (missingFunctions.length === 0) {
+        console.log('[initialize-system] team_functions already exist, skipping');
+        results.team_functions.existed = true;
+        results.team_functions.count = existingFunctionNames.size;
       } else {
-        results.team_functions.initialized = true;
-        results.team_functions.count = DEFAULT_TEAM_FUNCTIONS.length;
-        console.log(`[initialize-system] Created ${DEFAULT_TEAM_FUNCTIONS.length} global team functions`);
+        const { error: functionsError } = await supabase
+          .from('team_functions')
+          .insert(missingFunctions);
+
+        if (functionsError) {
+          console.error('[initialize-system] Error creating team_functions:', functionsError);
+        } else {
+          results.team_functions.initialized = true;
+          results.team_functions.count = missingFunctions.length;
+          console.log(`[initialize-system] Created ${missingFunctions.length} team functions`);
+        }
       }
     }
 

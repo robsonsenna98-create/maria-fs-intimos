@@ -251,11 +251,12 @@ serve(async (req) => {
       });
     }
 
-    // 4. Check Profile
+    // 4. Check Profile — CRM profiles is keyed by id (= auth user id);
+    // there is NO user_id column on profiles in the shared CRM schema.
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('id', user.id)
       .maybeSingle();
 
     console.log('[validate-setup] Profile check for user:', user.id, '- Result:', profile ? 'FOUND' : 'NOT FOUND', profileError ? `Error: ${profileError.message}` : '');
@@ -264,7 +265,7 @@ serve(async (req) => {
       results.push({
         component: 'profile',
         status: 'ok',
-        message: profile.full_name || 'Perfil criado',
+        message: (profile as any).name || 'Perfil criado',
       });
     } else {
       // Try to find any profile for this user (debugging)
@@ -272,7 +273,7 @@ serve(async (req) => {
         .from('profiles')
         .select('*', { count: 'exact' })
         .limit(5);
-      console.log('[validate-setup] Debug - Total profiles in DB:', count, '- Sample:', anyProfile?.map(p => ({ id: p.id, user_id: p.user_id })));
+      console.log('[validate-setup] Debug - Total profiles in DB:', count, '- Sample:', anyProfile?.map((p: any) => ({ id: p.id, email: p.email, name: p.name })));
       
       results.push({
         component: 'profile',
