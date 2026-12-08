@@ -1,0 +1,2 @@
+alter table public.properties drop constraint properties_type_check;
+alter table public.properties add constraint properties_type_check check (type in ('calcinha','sutia','conjunto','body','camisola','cueca','kit','outro'));

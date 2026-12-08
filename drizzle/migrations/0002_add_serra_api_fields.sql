@@ -1,0 +1,1 @@
+ALTER TABLE public.nina_settings ADD COLUMN IF NOT EXISTS serra_api_key text, ADD COLUMN IF NOT EXISTS serra_api_url text;
