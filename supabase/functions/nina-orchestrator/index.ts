@@ -103,136 +103,75 @@ const cancelAppointmentTool = {
 };
 
 // ---------------------------------------------------------------------------
-// Tools imobiliárias (Fase 3): recomendação, visita e registro de interesse.
+// Tools de produtos FS Íntimos: recomendação do catálogo do CRM e baixa de
+// estoque na venda. O banco é o Supabase compartilhado do CRM (crm-fs-intimos):
+// public.products + public.product_variants + public.stock_movements, com
+// org_id da FS Íntimos. NÃO existe mais ferramenta de imóveis/visita.
 // ---------------------------------------------------------------------------
 
-const recommendPropertiesTool = {
+const FS_ORG_ID = 'b31c93c3-526b-4681-a8a3-3611cb67b096'; // FS Íntimos (CRM)
+
+const recommendProductsTool = {
   type: "function",
   function: {
-    name: "recommend_properties",
-    description: "Buscar imóveis na carteira da imobiliária que casam com o perfil do cliente e enviá-los como recomendação. Use APÓS ter perfil mínimo (tipo, bairro/região OU faixa de preço). Cria registros em property_interests para acompanhamento.",
+    name: "recommend_products",
+    description: "Buscar produtos da FS Íntimos no catálogo do CRM que casam com o perfil da cliente e enviá-los como recomendação. Use APÓS ter perfil mínimo (categoria, tamanho/cor OU faixa de preço). Só retorna variações COM estoque (estoque > 0). Nunca invente preço ou estoque.",
     parameters: {
       type: "object",
       properties: {
-        type: {
+        category: {
           type: "string",
-          enum: ["apartamento", "casa", "cobertura", "loft", "sobrado", "comercial", "lote", "galpao"],
-          description: "Tipo do imóvel buscado"
+          enum: ["lingerie", "kits", "vibradores", "lubrificantes", "acessorios"],
+          description: "Categoria do produto buscado"
         },
-        transaction: {
+        search: {
           type: "string",
-          enum: ["venda", "aluguel", "venda_aluguel", "permuta"],
-          description: "Tipo de transação"
+          description: "Termo de busca no nome do produto (ex: 'calcinha renda', 'vibrador', 'kit')"
         },
-        neighborhoods: {
-          type: "array",
-          items: { type: "string" },
-          description: "Bairros de interesse (lista, máx 5)"
-        },
-        city: {
+        size: {
           type: "string",
-          description: "Cidade (default São Paulo)"
+          description: "Tamanho desejado (P, M, G, GG ou Único)"
         },
-        bedrooms_min: {
-          type: "number",
-          description: "Mínimo de quartos"
-        },
-        bathrooms_min: {
-          type: "number",
-          description: "Mínimo de banheiros"
-        },
-        parking_spots_min: {
-          type: "number",
-          description: "Mínimo de vagas"
+        color: {
+          type: "string",
+          description: "Cor desejada (ex: Vermelho, Rosa, Preto)"
         },
         budget_max: {
           type: "number",
-          description: "Teto de orçamento (preço de venda ou aluguel conforme transaction)"
+          description: "Teto de orçamento em BRL (preço da variação)"
         },
         budget_min: {
           type: "number",
-          description: "Piso de orçamento (opcional)"
-        },
-        must_haves: {
-          type: "array",
-          items: { type: "string" },
-          description: "Características obrigatórias (ex: 'piscina', 'pet-friendly', 'varanda gourmet')"
+          description: "Piso de orçamento em BRL (opcional)"
         },
         limit: {
           type: "number",
-          description: "Quantidade máxima de imóveis recomendados (default 3, máx 5)"
+          description: "Quantidade máxima de produtos recomendados (default 3, máx 5)"
         }
       },
-      required: ["transaction"]
+      required: []
     }
   }
 };
 
-const schedulePropertyVisitTool = {
+const registerSaleTool = {
   type: "function",
   function: {
-    name: "schedule_property_visit",
-    description: "Agendar uma visita a um imóvel específico. Use quando o cliente confirmar interesse em visitar um imóvel concreto (referenciado por code, id ou recomendação prévia). Cria um appointment com type=visitacao e property_id vinculado.",
+    name: "register_sale",
+    description: "Dar baixa no estoque de uma venda fechada. Use SÓ depois que a cliente confirmou o pedido (itens, tamanhos, cores, quantidade, nome e pagamento). Insere em stock_movements tipo 'saida' — a trigger do CRM atualiza o estoque da variação e REJEITA a venda se o saldo ficar negativo. Nunca chame sem confirmação da cliente.",
     parameters: {
       type: "object",
       properties: {
-        property_code: {
+        variant_id: {
           type: "string",
-          description: "Código do imóvel (preferencial — usar quando o cliente mencionar o código)"
+          description: "UUID da variação vendida (cor + tamanho), vindo da recomendação"
         },
-        property_id: {
-          type: "string",
-          description: "UUID do imóvel (alternativa ao code, normalmente vindo de recomendação prévia)"
-        },
-        date: {
-          type: "string",
-          description: "Data da visita (YYYY-MM-DD)"
-        },
-        time: {
-          type: "string",
-          description: "Horário da visita (HH:MM 24h)"
-        },
-        duration: {
+        quantity: {
           type: "number",
-          description: "Duração em minutos (default 60)"
-        },
-        notes: {
-          type: "string",
-          description: "Observações sobre a visita (acessos, contato do porteiro, etc.)"
+          description: "Quantidade vendida (inteiro, maior que zero)"
         }
       },
-      required: ["date", "time"]
-    }
-  }
-};
-
-const registerPropertyInterestTool = {
-  type: "function",
-  function: {
-    name: "register_property_interest",
-    description: "Registrar o nível de interesse do cliente em um imóvel específico. Use quando o cliente expressar reação (gostei, não me interessa, quero ver de perto) a um imóvel já apresentado.",
-    parameters: {
-      type: "object",
-      properties: {
-        property_code: {
-          type: "string",
-          description: "Código do imóvel"
-        },
-        property_id: {
-          type: "string",
-          description: "UUID do imóvel (alternativa ao code)"
-        },
-        interest_level: {
-          type: "string",
-          enum: ["low", "medium", "high"],
-          description: "Nível de interesse demonstrado"
-        },
-        notes: {
-          type: "string",
-          description: "Comentário do cliente sobre o imóvel"
-        }
-      },
-      required: ["interest_level"]
+      required: ["variant_id", "quantity"]
     }
   }
 };
@@ -686,7 +625,7 @@ async function rescheduleAppointmentFromAI(
     }
   }
   
-  // Sincroniza Google Calendar se appointment foi criado com um corretor conectado.
+  // Sincroniza Google Calendar se appointment foi criado com um membro da equipe conectado.
   const googleEventId = appointment.metadata?.google_event_id as string | null;
   const assignedAgentId = appointment.metadata?.assigned_team_member_id as string | null;
   const newDuration = appointment.duration || 60;
@@ -839,74 +778,12 @@ async function cancelAppointmentFromAI(
 }
 
 // ---------------------------------------------------------------------------
-// Handlers imobiliários (Fase 3)
+// Handlers de produtos FS Íntimos (banco compartilhado do CRM)
 // ---------------------------------------------------------------------------
-
-async function resolvePropertyRef(
-  supabase: any,
-  args: { property_id?: string; property_code?: string }
-) {
-  if (args.property_id) {
-    const { data } = await supabase
-      .from('properties')
-      .select('id, code, title, status, address, neighborhood, city, price_sale, price_rent, transaction')
-      .eq('id', args.property_id)
-      .maybeSingle();
-    if (data) return data;
-  }
-  if (args.property_code) {
-    const { data } = await supabase
-      .from('properties')
-      .select('id, code, title, status, address, neighborhood, city, price_sale, price_rent, transaction')
-      .eq('code', args.property_code)
-      .maybeSingle();
-    if (data) return data;
-  }
-  return null;
-}
 
 function formatBRL(value: number | null | undefined): string {
   if (value === null || value === undefined) return '0';
-  return value.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-}
-
-const PUBLIC_APP_URL = Deno.env.get('PUBLIC_APP_URL')
-  || 'https://id-preview--cc702e17-fc43-491c-93e7-7cbd02775462.lovable.app';
-const PROPERTY_PHOTOS_BUCKET = 'property-photos';
-
-function getPhotoPublicUrl(supabase: any, path: string | null | undefined): string | null {
-  if (!path) return null;
-  if (/^https?:\/\//i.test(path)) return path;
-  try {
-    const { data } = supabase.storage.from(PROPERTY_PHOTOS_BUCKET).getPublicUrl(path);
-    return data?.publicUrl || null;
-  } catch (e) {
-    console.warn('[Maria] getPhotoPublicUrl error:', (e as Error).message);
-    return null;
-  }
-}
-
-// Dicionário pra humanizar features (snake_case → Title Case humano).
-const FEATURE_LABELS: Record<string, string> = {
-  piscina: 'Piscina',
-  elevador: 'Elevador',
-  varanda_gourmet: 'Varanda gourmet',
-  churrasqueira: 'Churrasqueira',
-  portaria_24h: 'Portaria 24h',
-  academia: 'Academia',
-  pet_friendly: 'Pet-friendly',
-  mobiliado: 'Mobiliado',
-  vista_mar: 'Vista para o mar',
-  salao_festas: 'Salão de festas',
-  playground: 'Playground',
-  area_lazer: 'Área de lazer',
-  ar_condicionado: 'Ar-condicionado',
-  cozinha_planejada: 'Cozinha planejada',
-  closet: 'Closet',
-};
-
-function humanizeFeature(f: string): string {
-  return FEATURE_LABELS[f] || f.charAt(0).toUpperCase() + f.slice(1).replace(/_/g, ' ');
+  return Number(value).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function pluralOpcoes(n: number): string {
@@ -917,136 +794,74 @@ function pluralCasam(n: number): string {
   return n === 1 ? 'que casa' : 'que casam';
 }
 
-// Conteúdo rico de UMA propriedade — usado como caption de foto OU
-// inline no texto (quando o imóvel não tem foto). Sem separadores ou
-// header/footer (a função que monta a mensagem composta os adiciona).
-function formatPropertyBlock(p: any): string {
-  const titleText = p.title || (p.type ? p.type.charAt(0).toUpperCase() + p.type.slice(1) : 'Imóvel');
-  const titleLine = `*${titleText}* — cód. *${p.code || '—'}*`;
-
-  const loc = [p.neighborhood, p.city].filter(Boolean).join(', ');
-  const locLine = loc ? `📍 ${loc}` : '';
-
-  const bedroomsText = p.bedrooms
-    ? `${p.bedrooms} ${p.bedrooms === 1 ? 'quarto' : 'quartos'}${p.suites && p.suites > 0 ? ` (${p.suites} ${p.suites === 1 ? 'suíte' : 'suítes'})` : ''}`
-    : '';
-  const bathroomsText = p.bathrooms
-    ? `${p.bathrooms} ${p.bathrooms === 1 ? 'banheiro' : 'banheiros'}`
-    : '';
-  const parkingText = p.parking_spots
-    ? `${p.parking_spots} ${p.parking_spots === 1 ? 'vaga' : 'vagas'}`
-    : '';
-  const roomsCore = [bedroomsText, bathroomsText, parkingText].filter(Boolean).join(' · ');
-  const roomsLine = roomsCore ? `🛏 ${roomsCore}` : '';
-
-  let areaLine = '';
-  if (p.area_util && p.area_total && p.area_total !== p.area_util) {
-    areaLine = `📐 ${p.area_util} m² úteis (${p.area_total} m² total)`;
-  } else if (p.area_util) {
-    areaLine = `📐 ${p.area_util} m² úteis`;
-  } else if (p.area_total) {
-    areaLine = `📐 ${p.area_total} m² total`;
-  }
-
-  let featuresLine = '';
-  if (Array.isArray(p.features) && p.features.length > 0) {
-    featuresLine = `✨ ${p.features.map(humanizeFeature).join(' · ')}`;
-  }
-
-  let priceBlock = '';
-  const isRent = p.transaction === 'aluguel' || p.transaction === 'venda_aluguel';
-  const isSale = p.transaction === 'venda' || p.transaction === 'venda_aluguel';
-  if (isRent && p.price_rent) {
-    priceBlock = `💰 Aluguel *R$ ${formatBRL(p.price_rent)}/mês*`;
-    const condo = Number(p.condominium_fee) || 0;
-    const iptuMonthly = p.iptu_annual ? Math.round(Number(p.iptu_annual) / 12) : 0;
-    if (condo > 0 || iptuMonthly > 0) {
-      const extras: string[] = [];
-      if (condo > 0) extras.push(`cond. R$ ${formatBRL(condo)}`);
-      if (iptuMonthly > 0) extras.push(`IPTU R$ ${formatBRL(iptuMonthly)}/mês`);
-      priceBlock += `\n+ ${extras.join(' + ')}`;
-      const total = Number(p.price_rent) + condo + iptuMonthly;
-      priceBlock += `\n*Total ~R$ ${formatBRL(total)}/mês*`;
-    }
-  } else if (isSale && p.price_sale) {
-    priceBlock = `💰 Venda *R$ ${formatBRL(p.price_sale)}*`;
-    if (p.condominium_fee && Number(p.condominium_fee) > 0) {
-      priceBlock += `\nCondomínio R$ ${formatBRL(p.condominium_fee)}/mês`;
-    }
-    if (p.iptu_annual && Number(p.iptu_annual) > 0) {
-      priceBlock += `\nIPTU R$ ${formatBRL(p.iptu_annual)}/ano`;
-    }
-  }
-
-  const fichaLine = p.code
-    ? `🔗 Ficha + fotos: ${PUBLIC_APP_URL}/p/${encodeURIComponent(p.code)}`
-    : '';
-
-  return [titleLine, locLine, roomsLine, areaLine, featuresLine, priceBlock, fichaLine]
-    .filter(Boolean)
-    .join('\n');
+// Uma variação do catálogo, com preço e estoque reais.
+function formatVariantLine(v: any): string {
+  return `• ${v.cor} · ${v.tamanho} — R$ ${formatBRL(v.preco)} (${v.estoque} em estoque)`;
 }
 
-// Caption de foto: usa o mesmo bloco rico (1 mensagem image+caption por imóvel).
-function buildPropertyCaption(p: any): string {
-  return formatPropertyBlock(p);
+// Bloco rico de UM produto — nome, categoria, preço, variações em estoque.
+function formatProductBlock(p: any): string {
+  const variants = (p.variants || []).filter((v: any) => Number(v.estoque) > 0);
+  const lines = [`*${p.nome}* — R$ ${formatBRL(p.preco)}`];
+  if (p.categoria_nome) lines.push(`📂 ${p.categoria_nome}`);
+  if (variants.length > 0) lines.push(...variants.slice(0, 6).map(formatVariantLine));
+  return lines.join('\n');
 }
 
-// Query parametrizável que aplica filtros conforme o argumento de quais campos
-// devem ser considerados. Usada na busca estrita e nas tentativas relaxadas.
-function buildPropertyQuery(supabase: any, args: any, opts: {
-  ignoreRooms?: boolean;
-  ignoreTransaction?: boolean;
-  ignoreNeighborhood?: boolean;
-  ignoreBudget?: boolean;
-}, limit: number) {
-  const transaction = opts.ignoreTransaction ? null : args.transaction;
+function buildProductCaption(p: any): string {
+  return formatProductBlock(p);
+}
 
+// Query de produtos com estoque: junta products + variants, filtra por org da
+// FS Íntimos e só traz variações com estoque > 0.
+async function queryProductsWithStock(supabase: any, args: any, opts: { ignoreSize?: boolean; ignoreBudget?: boolean } = {}, limit: number) {
   let query = supabase
-    .from('properties')
-    .select('id, code, title, type, transaction, status, price_sale, price_rent, address, neighborhood, city, bedrooms, bathrooms, parking_spots, area_util, area_total, suites, condominium_fee, iptu_annual, features, photos, description')
-    .eq('status', 'disponivel')
-    .limit(limit);
+    .from('products')
+    .select('id, nome, descricao, preco, foto_url, material, categoria_id, categoria:product_categories(nome, slug)')
+    .eq('org_id', FS_ORG_ID)
+    .eq('ativo', true)
+    .order('nome')
+    .limit(20);
 
-  if (transaction === 'venda' || transaction === 'venda_aluguel') {
-    query = query.in('transaction', ['venda', 'venda_aluguel']);
-  } else if (transaction === 'aluguel') {
-    query = query.in('transaction', ['aluguel', 'venda_aluguel']);
-  } else if (transaction === 'permuta') {
-    query = query.eq('transaction', 'permuta');
+  if (args.category) {
+    const { data: cat } = await supabase.from('product_categories').select('id').eq('org_id', FS_ORG_ID).eq('slug', args.category).maybeSingle();
+    if (cat) query = query.eq('categoria_id', cat.id);
   }
-
-  if (args.type) query = query.eq('type', args.type);
-  if (args.city) query = query.ilike('city', args.city);
-  if (!opts.ignoreNeighborhood && Array.isArray(args.neighborhoods) && args.neighborhoods.length > 0) {
-    query = query.in('neighborhood', args.neighborhoods.slice(0, 5));
-  }
-  if (!opts.ignoreRooms) {
-    if (typeof args.bedrooms_min === 'number') query = query.gte('bedrooms', args.bedrooms_min);
-    if (typeof args.bathrooms_min === 'number') query = query.gte('bathrooms', args.bathrooms_min);
-    if (typeof args.parking_spots_min === 'number') query = query.gte('parking_spots', args.parking_spots_min);
-  }
+  if (args.search) query = query.ilike('nome', `%${args.search}%`);
   if (!opts.ignoreBudget) {
-    if (typeof args.budget_max === 'number') {
-      if (transaction === 'aluguel') {
-        query = query.lte('price_rent', args.budget_max);
-      } else if (transaction === 'venda' || transaction === 'venda_aluguel') {
-        query = query.lte('price_sale', args.budget_max);
-      }
-    }
-    if (typeof args.budget_min === 'number') {
-      if (transaction === 'aluguel') {
-        query = query.gte('price_rent', args.budget_min);
-      } else if (transaction === 'venda' || transaction === 'venda_aluguel') {
-        query = query.gte('price_sale', args.budget_min);
-      }
-    }
+    if (typeof args.budget_max === 'number') query = query.lte('preco', args.budget_max);
+    if (typeof args.budget_min === 'number') query = query.gte('preco', args.budget_min);
   }
-
-  return query.order('is_featured', { ascending: false }).order('updated_at', { ascending: false });
+  const { data: products, error } = await query;
+  if (error || !products) return { products: [], error };
+  const ids = products.map((p: any) => p.id);
+  let vq = supabase
+    .from('product_variants')
+    .select('id, produto_id, cor, tamanho, sku, preco, estoque')
+    .eq('org_id', FS_ORG_ID)
+    .in('produto_id', ids)
+    .gt('estoque', 0);
+  if (!opts.ignoreSize && args.size) vq = vq.eq('tamanho', args.size);
+  if (args.color) vq = vq.ilike('cor', `%${args.color}%`);
+  const { data: variants } = await vq;
+  const byProduct = new Map<string, any[]>();
+  (variants || []).forEach((v: any) => {
+    const arr = byProduct.get(v.produto_id) || [];
+    arr.push(v);
+    byProduct.set(v.produto_id, arr);
+  });
+  const withStock = products
+    .map((p: any) => ({
+      ...p,
+      categoria_nome: (p.categoria as any)?.nome || null,
+      variants: byProduct.get(p.id) || [],
+    }))
+    .filter((p: any) => p.variants.length > 0)
+    .slice(0, limit);
+  return { products: withStock, error: null };
 }
 
-async function handleRecommendProperties(
+async function handleRecommendProducts(
   supabase: any,
   contactId: string,
   conversationId: string,
@@ -1054,166 +869,130 @@ async function handleRecommendProperties(
 ) {
   const limit = Math.min(Math.max(Number(args.limit) || 3, 1), 5);
 
-  // Tentativa 1: estrita (todos os filtros).
-  const strictQuery = buildPropertyQuery(supabase, args, {}, limit);
-  const { data: strict, error } = await strictQuery;
+  // Tentativa 1: estrita (todos os filtros, só com estoque).
+  let { products, error } = await queryProductsWithStock(supabase, args, {}, limit);
   if (error) {
-    console.error('[Maria] Error querying properties:', error);
+    console.error('[Maria] Error querying products:', error);
     return { error: error.message };
   }
-
-  let properties = strict || [];
   let isAlternative = false;
   let relaxedFilters: string[] = [];
 
-  // Cascata de relaxamento: tenta dar opções alternativas em vez de "no_match".
-  if (properties.length === 0 && (typeof args.bedrooms_min === 'number' || typeof args.bathrooms_min === 'number' || typeof args.parking_spots_min === 'number')) {
-    const { data } = await buildPropertyQuery(supabase, args, { ignoreRooms: true }, limit);
-    if (data && data.length > 0) {
-      properties = data;
-      isAlternative = true;
-      relaxedFilters.push('quartos/banheiros/vagas');
-      console.log('[Maria] Strict match empty, relaxed rooms; got', data.length);
-    }
+  // Cascata de relaxamento: tamanho, depois orçamento, depois tudo.
+  if (products.length === 0 && args.size) {
+    const r = await queryProductsWithStock(supabase, args, { ignoreSize: true }, limit);
+    if (r.products.length > 0) { products = r.products; isAlternative = true; relaxedFilters.push('tamanho'); }
   }
-
-  if (properties.length === 0 && Array.isArray(args.neighborhoods) && args.neighborhoods.length > 0) {
-    const { data } = await buildPropertyQuery(supabase, args, { ignoreRooms: true, ignoreNeighborhood: true }, limit);
-    if (data && data.length > 0) {
-      properties = data;
-      isAlternative = true;
-      relaxedFilters.push('bairro');
-      console.log('[Maria] Relaxed rooms+neighborhood; got', data.length);
-    }
+  if (products.length === 0 && (typeof args.budget_max === 'number' || typeof args.budget_min === 'number')) {
+    const r = await queryProductsWithStock(supabase, args, { ignoreSize: true, ignoreBudget: true }, limit);
+    if (r.products.length > 0) { products = r.products; isAlternative = true; relaxedFilters.push('orçamento'); }
   }
-
-  if (properties.length === 0 && args.transaction) {
-    const { data } = await buildPropertyQuery(supabase, args, { ignoreRooms: true, ignoreNeighborhood: true, ignoreTransaction: true, ignoreBudget: true }, limit);
-    if (data && data.length > 0) {
-      properties = data;
-      isAlternative = true;
-      relaxedFilters.push('tipo de transação (venda/aluguel)');
-      console.log('[Maria] Relaxed all filters except type/status; got', data.length);
-    }
+  if (products.length === 0) {
+    const r = await queryProductsWithStock(supabase, {}, { ignoreSize: true, ignoreBudget: true }, limit);
+    if (r.products.length > 0) { products = r.products; isAlternative = true; relaxedFilters.push('todos os critérios'); }
   }
+  if (products.length === 0) return { error: 'no_match', products: [] };
 
-  // Último fallback: catálogo todo (qualquer disponível).
-  if (properties.length === 0) {
-    const { data } = await buildPropertyQuery(supabase, args, { ignoreRooms: true, ignoreNeighborhood: true, ignoreTransaction: true, ignoreBudget: true }, limit);
-    if (data && data.length > 0) {
-      properties = data;
-      isAlternative = true;
-      relaxedFilters.push('todos os critérios');
-    }
-  }
-
-  if (properties.length === 0) {
-    return { error: 'no_match', properties: [] };
-  }
-
-  // Registra recomendações em property_interests (default medium, recommended_at agora).
-  const now = new Date().toISOString();
-  const upserts = properties.map((p: any) => ({
-    contact_id: contactId,
-    property_id: p.id,
-    interest_level: 'medium',
-    recommended_at: now,
-  }));
-  const { error: upErr } = await supabase
-    .from('property_interests')
-    .upsert(upserts, { onConflict: 'contact_id,property_id', ignoreDuplicates: false });
-  if (upErr) {
-    console.warn('[Maria] property_interests upsert warning:', upErr.message);
-  }
-
-  // Separa imóveis com/sem foto. Com foto → 1 mensagem image+caption rica.
-  // Sem foto → bloco inline no texto principal (fallback).
-  // Caption rica unifica info, evitando duplicação texto+foto.
+  // Produtos com foto vão como image+caption; sem foto, bloco inline no texto.
   const baseTs = Date.now();
   const photoRows: any[] = [];
   const withoutPhoto: any[] = [];
   let staggerIndex = 0;
-  for (const p of properties.slice(0, 3)) {
-    const firstPhoto = Array.isArray(p.photos) && p.photos.length > 0 ? p.photos[0] : null;
-    const publicUrl = getPhotoPublicUrl(supabase, firstPhoto);
-    if (!publicUrl) {
-      withoutPhoto.push(p);
-      continue;
-    }
+  for (const p of products.slice(0, 3)) {
+    const photoUrl = p.foto_url || null;
+    if (!photoUrl) { withoutPhoto.push(p); continue; }
     staggerIndex += 1;
-    const scheduledAt = new Date(baseTs + staggerIndex * 2000).toISOString();
     photoRows.push({
       conversation_id: conversationId,
       contact_id: contactId,
-      content: buildPropertyCaption(p),
+      content: buildProductCaption(p),
       from_type: 'nina',
       message_type: 'image',
-      media_url: publicUrl,
+      media_url: photoUrl,
       priority: 2,
-      scheduled_at: scheduledAt,
-      metadata: {
-        property_id: p.id,
-        property_code: p.code || null,
-        recommendation_batch: now,
-      },
+      scheduled_at: new Date(baseTs + staggerIndex * 2000).toISOString(),
+      metadata: { product_id: p.id, recommendation_batch: new Date().toISOString() },
     });
   }
-
   if (photoRows.length > 0) {
     const { error: queueErr } = await supabase.from('send_queue').insert(photoRows);
-    if (queueErr) {
-      console.warn('[Maria] Failed to enqueue property image messages:', queueErr.message);
-    } else {
-      console.log(`[Maria] Enqueued ${photoRows.length} property image message(s)`);
-    }
+    if (queueErr) console.warn('[Maria] Failed to enqueue product image messages:', queueErr.message);
   }
+  return { products, withoutPhoto, isAlternative, relaxedFilters };
+}
 
-  return { properties, withoutPhoto, isAlternative, relaxedFilters };
+// Baixa de estoque da venda: insert em stock_movements tipo 'saida'.
+// A trigger do CRM (apply_stock_movement) atualiza product_variants.estoque,
+// preenche saldo_apos e rejeita saldo negativo.
+async function handleRegisterSale(supabase: any, args: any) {
+  const quantity = Math.trunc(Number(args.quantity) || 0);
+  if (!args.variant_id || quantity <= 0) return { error: 'invalid_sale_args' };
+  const { data: variant, error: vErr } = await supabase
+    .from('product_variants')
+    .select('id, produto_id, cor, tamanho, preco, estoque')
+    .eq('org_id', FS_ORG_ID)
+    .eq('id', args.variant_id)
+    .maybeSingle();
+  if (vErr || !variant) return { error: 'variant_not_found' };
+  const { data, error } = await supabase
+    .from('stock_movements')
+    .insert({
+      org_id: FS_ORG_ID,
+      produto_id: variant.produto_id,
+      variante_id: variant.id,
+      tipo: 'saida',
+      quantidade: quantity,
+      motivo: 'venda',
+    })
+    .select('saldo_apos')
+    .single();
+  if (error) {
+    console.error('[Maria] Error registering sale:', error);
+    return { error: error.message };
+  }
+  return { variant, saldo_apos: Number((data as any)?.saldo_apos) || 0 };
 }
 
 // Monta a mensagem texto que acompanha as fotos. Estratégia:
-//  - Se >1 imóvel: header curto "Separei N opções...".
-//  - Imóveis SEM foto vão como bloco inline (cliente vê info no texto).
-//  - Imóveis COM foto NÃO entram aqui (já vão como image+caption rica).
+//  - Se >1 produto: header curto "Separei N opções...".
+//  - Produtos SEM foto vão como bloco inline (cliente vê info no texto).
+//  - Produtos COM foto NÃO entram aqui (já vão como image+caption rica).
 //  - Sempre termina com CTA.
-//  - Se isAlternative=true: header e CTA mudam pra tom amigável ("não casa exatamente, mas...").
 //  - Usa só `\n` simples (sem `\n\n`) pra não acionar breakMessageIntoChunks.
 function formatRecommendationMessage(
-  properties: any[],
-  inlineProperties: any[] = [],
+  products: any[],
+  inlineProducts: any[] = [],
   isAlternative: boolean = false,
   relaxedFilters: string[] = []
 ): string {
-  if (!properties || properties.length === 0) return '';
+  if (!products || products.length === 0) return '';
   const separator = '━━━━━━━━━━━━━━━━━━━';
   const parts: string[] = [];
 
-  // Header — muda conforme houve match exato ou alternativa.
   if (isAlternative) {
     const reason = relaxedFilters.length > 0
-      ? ` (não encontrei com os critérios exatos de ${relaxedFilters.join(', ')}, mas separei ${properties.length === 1 ? 'esta opção' : 'estas opções'} que ${properties.length === 1 ? 'pode' : 'podem'} te interessar)`
+      ? ` (não encontrei com os critérios exatos de ${relaxedFilters.join(', ')}, mas separei ${products.length === 1 ? 'esta opção' : 'estas opções'} que ${products.length === 1 ? 'pode' : 'podem'} te interessar)`
       : '';
-    parts.push(`🏠 *Olha o que tenho disponível${reason}:*`);
-  } else if (properties.length > 1) {
-    parts.push(`🏠 *Separei ${pluralOpcoes(properties.length)} ${pluralCasam(properties.length)} com o que você procura:*`);
+    parts.push(`💖 *Olha o que tenho disponível${reason}:*`);
+  } else if (products.length > 1) {
+    parts.push(`💖 *Separei ${pluralOpcoes(products.length)} ${pluralCasam(products.length)} com o que você procura:*`);
   }
 
-  inlineProperties.forEach((p, idx) => {
+  inlineProducts.forEach((p, idx) => {
     parts.push(separator);
-    parts.push(formatPropertyBlock(p));
-    if (idx === inlineProperties.length - 1) parts.push(separator);
+    parts.push(formatProductBlock(p));
+    if (idx === inlineProducts.length - 1) parts.push(separator);
   });
 
-  // Footer — também muda quando é alternativa.
   let footer: string;
   if (isAlternative) {
-    footer = properties.length === 1
-      ? 'Esse imóvel chama atenção pra você? Se preferir, posso ajustar a busca com outros critérios. 📅'
-      : 'Algum desses te interessa? Ou prefere que eu refine a busca com outros critérios? 📅';
+    footer = products.length === 1
+      ? 'Esse te chama atenção? Se preferir, posso ajustar a busca com outros critérios. 💖'
+      : 'Algum desses te interessa? Ou prefere que eu refine a busca com outros critérios? 💖';
   } else {
-    footer = properties.length === 1
-      ? 'Quer agendar uma visita ou prefere ver mais opções? 📅'
-      : 'Qual chamou mais sua atenção? Posso agendar visita em alguma delas hoje ou amanhã. 📅';
+    footer = products.length === 1
+      ? 'Gostou? Posso reservar esse pra você e fechar o pedido. 💖'
+      : 'Qual chamou mais sua atenção? Posso fechar o pedido de algum deles pra você. 💖';
   }
   parts.push(footer);
 
@@ -1221,364 +1000,10 @@ function formatRecommendationMessage(
 }
 
 // ---------------------------------------------------------------------------
-// Fase 4: alocação de corretor + sincronização Google Calendar
+// (Removido) Alocação de corretor e agendamento de visita a imóvel —
+// legado imobiliária. Agendamentos restantes são follow-up/reunião via
+// create_appointment (sem vínculo com imóvel).
 // ---------------------------------------------------------------------------
-
-interface SelectedAgent {
-  id: string;
-  name?: string | null;
-  email?: string | null;
-  user_id?: string | null;
-  team_id?: string | null;
-  google_email?: string | null;
-  google_calendar_id?: string | null;
-  google_timezone?: string | null;
-}
-
-const AGENT_SELECT_COLS =
-  'id, name, email, user_id, team_id, weight, status, is_available_for_visits, google_email, google_calendar_id, google_timezone, google_refresh_token_vault_key';
-
-async function selectAssignedAgent(
-  admin: any,
-  conversationId: string,
-  property: any,
-): Promise<SelectedAgent | null> {
-  // 1) Tenta o corretor já atribuído à conversa.
-  const { data: conv } = await admin
-    .from('conversations')
-    .select('assigned_user_id')
-    .eq('id', conversationId)
-    .maybeSingle();
-
-  if (conv?.assigned_user_id) {
-    const { data: assigned } = await admin
-      .from('team_members')
-      .select(AGENT_SELECT_COLS)
-      .eq('id', conv.assigned_user_id)
-      .eq('is_available_for_visits', true)
-      .not('google_refresh_token_vault_key', 'is', null)
-      .maybeSingle();
-    if (assigned) {
-      console.log('[Maria] Visit will use assigned agent:', assigned.id);
-      return assigned;
-    }
-  }
-
-  // 2) Weighted round-robin no team que serve a transação do imóvel.
-  if (property?.transaction) {
-    const { data: teams } = await admin
-      .from('teams')
-      .select('id, serves_transaction')
-      .contains('serves_transaction', [property.transaction])
-      .eq('is_active', true)
-      .limit(1);
-    const team = teams?.[0];
-    if (team) {
-      const { data: agents } = await admin
-        .from('team_members')
-        .select(AGENT_SELECT_COLS)
-        .eq('team_id', team.id)
-        .eq('status', 'active')
-        .eq('is_available_for_visits', true)
-        .not('google_refresh_token_vault_key', 'is', null)
-        .order('weight', { ascending: false });
-      const picked = weightedRandomPick(agents ?? []);
-      if (picked) {
-        console.log('[Maria] Visit allocated to team agent:', picked.id);
-        return picked;
-      }
-    }
-  }
-
-  // 3) Fallback: qualquer corretor conectado e disponível.
-  const { data: fallback } = await admin
-    .from('team_members')
-    .select(AGENT_SELECT_COLS)
-    .eq('status', 'active')
-    .eq('is_available_for_visits', true)
-    .not('google_refresh_token_vault_key', 'is', null);
-  const picked = weightedRandomPick(fallback ?? []);
-  if (picked) {
-    console.log('[Maria] Visit fallback agent:', picked.id);
-    return picked;
-  }
-  return null;
-}
-
-function weightedRandomPick<T extends { weight?: number | null }>(rows: T[]): T | null {
-  if (!rows || rows.length === 0) return null;
-  if (rows.length === 1) return rows[0];
-  const weights = rows.map((r) => Math.max(1, Number(r.weight ?? 1)));
-  const total = weights.reduce((a, b) => a + b, 0);
-  let r = Math.random() * total;
-  for (let i = 0; i < rows.length; i++) {
-    r -= weights[i];
-    if (r <= 0) return rows[i];
-  }
-  return rows[rows.length - 1];
-}
-
-function buildIsoWithOffset(date: string, time: string, _timezone: string): string {
-  // Trata o horário como "wall time" no timezone do corretor. Para o Google
-  // Calendar enviamos start.dateTime junto com start.timeZone — o Google usa
-  // a string local + timeZone, então `${date}T${time}:00` é suficiente.
-  return `${date}T${time}:00`;
-}
-
-function addMinutesToTime(time: string, minutes: number): string {
-  const [h, m] = time.split(':').map(Number);
-  const total = h * 60 + m + minutes;
-  const hh = Math.floor(total / 60) % 24;
-  const mm = total % 60;
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-}
-
-function buildVisitEventBody(opts: {
-  property: any;
-  contact: { name?: string | null; phone?: string | null; email?: string | null };
-  date: string;
-  startTime: string;
-  endTime: string;
-  timeZone: string;
-  notes?: string;
-}) {
-  const propTitle = opts.property.title || opts.property.code || 'imóvel';
-  const codePart = opts.property.code ? ` (Cód. ${opts.property.code})` : '';
-  const contactName = opts.contact.name || 'cliente';
-  const summary = `Visita: ${propTitle}${codePart} — ${contactName}`;
-
-  const fichaLink = opts.property.code
-    ? `${PUBLIC_APP_URL}/p/${encodeURIComponent(opts.property.code)}`
-    : null;
-
-  const descLines: string[] = [
-    `Cliente: ${contactName}`,
-    opts.contact.phone ? `Telefone: ${opts.contact.phone}` : null,
-    opts.contact.email ? `Email: ${opts.contact.email}` : null,
-    opts.property.address ? `Endereço: ${opts.property.address}` : null,
-    fichaLink ? `Ficha completa: ${fichaLink}` : null,
-    opts.notes ? `\nObservações: ${opts.notes}` : null,
-  ].filter(Boolean) as string[];
-
-  const event: any = {
-    summary,
-    description: descLines.join('\n'),
-    location: opts.property.address ||
-      [opts.property.neighborhood, opts.property.city].filter(Boolean).join(', ') ||
-      undefined,
-    start: { dateTime: buildIsoWithOffset(opts.date, opts.startTime, opts.timeZone), timeZone: opts.timeZone },
-    end: { dateTime: buildIsoWithOffset(opts.date, opts.endTime, opts.timeZone), timeZone: opts.timeZone },
-    reminders: {
-      useDefault: false,
-      overrides: [
-        { method: 'popup', minutes: 60 },
-        { method: 'popup', minutes: 15 },
-      ],
-    },
-  };
-
-  if (opts.contact.email) {
-    event.attendees = [{ email: opts.contact.email, displayName: opts.contact.name || undefined }];
-  }
-  return event;
-}
-
-async function handleSchedulePropertyVisit(
-  supabase: any,
-  contactId: string,
-  conversationId: string,
-  _userId: string | null,
-  args: any,
-) {
-  const property = await resolvePropertyRef(supabase, args);
-  if (!property) return { error: 'property_not_found' };
-
-  // Validação básica de data passada antes de gastar tokens Google.
-  const duration = typeof args.duration === 'number' ? args.duration : 60;
-  const startWall = new Date(`${args.date}T${args.time}:00`);
-  if (Number.isNaN(startWall.getTime())) return { error: 'invalid_datetime' };
-  if (startWall.getTime() < Date.now()) return { error: 'date_in_past' };
-
-  // Carrega contato para nome/telefone/email + property_interests upsert.
-  const { data: contact } = await supabase
-    .from('contacts')
-    .select('id, name, call_name, phone_number, email')
-    .eq('id', contactId)
-    .maybeSingle();
-  const contactName = contact?.name || contact?.call_name || null;
-
-  const agent = await selectAssignedAgent(supabase, conversationId, property);
-
-  // -- Caminho sem agente conectado: cria appointment local, sinaliza warning.
-  if (!agent) {
-    const insertData: any = {
-      title: `Visita: ${property.title || property.code || 'imóvel'} — ${contactName || 'cliente'}`,
-      date: args.date,
-      time: args.time,
-      duration,
-      type: 'visitacao',
-      description: args.notes || (property.address ? `Endereço: ${property.address}` : null),
-      contact_id: contactId,
-      property_id: property.id,
-      status: 'scheduled',
-      metadata: {
-        source: 'nina_ai',
-        conversation_id: conversationId,
-        no_agent_connected: true,
-        created_at_conversation: new Date().toISOString(),
-      },
-    };
-    const { data, error } = await supabase
-      .from('appointments')
-      .insert(insertData)
-      .select()
-      .single();
-    if (error) return { error: error.message };
-    await supabase.from('property_interests').upsert(
-      { contact_id: contactId, property_id: property.id, interest_level: 'high' },
-      { onConflict: 'contact_id,property_id', ignoreDuplicates: false },
-    );
-    return { ...data, property, warning: 'no_agent_connected' };
-  }
-
-  // -- Caminho com agente conectado ao Google Calendar.
-  const endTime = addMinutesToTime(args.time, duration);
-  const timeZone = agent.google_timezone || 'America/Sao_Paulo';
-  const calendarId = agent.google_calendar_id || 'primary';
-
-  let accessToken: string | null = null;
-  try {
-    const tokenInfo = await getAccessTokenForMember(supabase, agent.id);
-    accessToken = tokenInfo?.token ?? null;
-  } catch (e) {
-    console.warn('[Maria] getAccessTokenForMember failed:', (e as Error).message);
-  }
-
-  if (!accessToken) {
-    console.warn('[Maria] Agent has google_* cols mas token indisponível, criando sem Google sync');
-    const insertData: any = {
-      title: `Visita: ${property.title || property.code || 'imóvel'} — ${contactName || 'cliente'}`,
-      date: args.date, time: args.time, duration, type: 'visitacao',
-      description: args.notes || (property.address ? `Endereço: ${property.address}` : null),
-      contact_id: contactId, property_id: property.id, status: 'scheduled',
-      user_id: agent.user_id || null,
-      metadata: {
-        source: 'nina_ai', conversation_id: conversationId,
-        assigned_team_member_id: agent.id,
-        google_sync_error: 'token_unavailable',
-      },
-    };
-    const { data, error } = await supabase.from('appointments').insert(insertData).select().single();
-    if (error) return { error: error.message };
-    await supabase.from('property_interests').upsert(
-      { contact_id: contactId, property_id: property.id, interest_level: 'high' },
-      { onConflict: 'contact_id,property_id', ignoreDuplicates: false },
-    );
-    return { ...data, property, agent, warning: 'google_token_unavailable' };
-  }
-
-  // FreeBusy
-  const timeMinIso = new Date(`${args.date}T${args.time}:00`).toISOString();
-  const timeMaxIso = new Date(`${args.date}T${endTime}:00`).toISOString();
-  try {
-    const busy = await checkFreeBusy(accessToken, calendarId, timeMinIso, timeMaxIso, timeZone);
-    if (busy) {
-      console.log('[Maria] Google freeBusy reportou conflito para agent', agent.id);
-      return { error: 'time_conflict', conflictWith: `${args.time}`, agent };
-    }
-  } catch (e) {
-    console.warn('[Maria] freeBusy check failed (prosseguindo sem):', (e as Error).message);
-  }
-
-  const eventBody = buildVisitEventBody({
-    property,
-    contact: { name: contactName, phone: contact?.phone_number, email: contact?.email },
-    date: args.date,
-    startTime: args.time,
-    endTime,
-    timeZone,
-    notes: args.notes,
-  });
-
-  let googleEvent: any = null;
-  try {
-    googleEvent = await createCalendarEvent(accessToken, calendarId, eventBody);
-  } catch (e) {
-    console.error('[Maria] createCalendarEvent failed:', (e as Error).message);
-    return { error: 'google_event_create_failed', detail: (e as Error).message, agent };
-  }
-
-  const insertData: any = {
-    title: eventBody.summary,
-    date: args.date,
-    time: args.time,
-    duration,
-    type: 'visitacao',
-    description: eventBody.description,
-    contact_id: contactId,
-    property_id: property.id,
-    status: 'scheduled',
-    user_id: agent.user_id || null,
-    metadata: {
-      source: 'nina_ai',
-      conversation_id: conversationId,
-      assigned_team_member_id: agent.id,
-      google_event_id: googleEvent?.id || null,
-      google_calendar_id: calendarId,
-      google_event_link: googleEvent?.htmlLink || null,
-      google_synced_at: new Date().toISOString(),
-    },
-  };
-
-  const { data, error } = await supabase
-    .from('appointments')
-    .insert(insertData)
-    .select()
-    .single();
-  if (error) {
-    // Compensação best-effort: apaga o event do Google pra não ficar órfão.
-    if (googleEvent?.id) {
-      deleteCalendarEvent(accessToken, calendarId, googleEvent.id).catch((err) =>
-        console.warn('[Maria] cleanup deleteCalendarEvent failed:', (err as Error).message),
-      );
-    }
-    return { error: error.message, agent };
-  }
-
-  await supabase.from('property_interests').upsert(
-    { contact_id: contactId, property_id: property.id, interest_level: 'high' },
-    { onConflict: 'contact_id,property_id', ignoreDuplicates: false },
-  );
-
-  return { ...data, property, agent };
-}
-
-async function handleRegisterPropertyInterest(
-  supabase: any,
-  contactId: string,
-  args: any
-) {
-  const property = await resolvePropertyRef(supabase, args);
-  if (!property) return { error: 'property_not_found' };
-
-  const { error } = await supabase
-    .from('property_interests')
-    .upsert(
-      {
-        contact_id: contactId,
-        property_id: property.id,
-        interest_level: args.interest_level || 'medium',
-        notes: args.notes || null,
-      },
-      { onConflict: 'contact_id,property_id', ignoreDuplicates: false }
-    );
-
-  if (error) {
-    console.error('[Maria] Error registering property interest:', error);
-    return { error: error.message };
-  }
-  return { property, interest_level: args.interest_level };
-}
 
 async function processQueueItem(
   supabase: any,
@@ -1672,10 +1097,9 @@ async function processQueueItem(
     tools.push(createAppointmentTool);
     tools.push(rescheduleAppointmentTool);
     tools.push(cancelAppointmentTool);
-    tools.push(recommendPropertiesTool);
-    tools.push(schedulePropertyVisitTool);
-    tools.push(registerPropertyInterestTool);
-    console.log('[Maria] AI scheduling enabled, adding appointment + property tools');
+    tools.push(recommendProductsTool);
+    tools.push(registerSaleTool);
+    console.log('[Maria] AI scheduling enabled, adding appointment + product tools');
   }
 
   // Build request body
@@ -1815,68 +1239,42 @@ async function processQueueItem(
       }
     }
 
-    if (toolCall.function?.name === 'recommend_properties') {
+    if (toolCall.function?.name === 'recommend_products') {
       try {
         const args = JSON.parse(toolCall.function.arguments);
-        console.log('[Maria] Processing recommend_properties tool call:', args);
-        const result = await handleRecommendProperties(supabase, conversation.contact_id, conversation.id, args);
+        console.log('[Maria] Processing recommend_products tool call:', args);
+        const result = await handleRecommendProducts(supabase, conversation.contact_id, conversation.id, args);
         if (result?.error === 'no_match') {
-          aiContent = ((aiContent || '').trimEnd()) + '\n⚠️ Não encontrei imóveis disponíveis com esse perfil agora. Quer ajustar algum critério (orçamento, bairro, tipo)?';
-        } else if (result?.properties && result.properties.length > 0) {
-          // Concatena: imóveis com foto vão como image+caption rica (separado);
-          // imóveis sem foto entram como bloco inline no texto via inlineProperties.
-          // Dedupe `\n\n+` pra não acionar breakMessageIntoChunks.
+          aiContent = ((aiContent || '').trimEnd()) + '\n⚠️ Não encontrei produtos em estoque com esse perfil agora. Quer ajustar algum critério (orçamento, tamanho, categoria)?';
+        } else if (result?.products && result.products.length > 0) {
           aiContent = ((aiContent || '').trimEnd())
-            + formatRecommendationMessage(result.properties, result.withoutPhoto || [], result.isAlternative || false, result.relaxedFilters || []);
+            + formatRecommendationMessage(result.products, result.withoutPhoto || [], result.isAlternative || false, result.relaxedFilters || []);
           aiContent = aiContent.replace(/\n{2,}/g, '\n');
         } else if (result?.error) {
-          console.error('[Maria] recommend_properties error:', result.error);
+          console.error('[Maria] recommend_products error:', result.error);
         }
       } catch (parseError) {
-        console.error('[Maria] Error parsing recommend_properties arguments:', parseError);
+        console.error('[Maria] Error parsing recommend_products arguments:', parseError);
       }
     }
 
-    if (toolCall.function?.name === 'schedule_property_visit') {
+    if (toolCall.function?.name === 'register_sale') {
       try {
         const args = JSON.parse(toolCall.function.arguments);
-        console.log('[Maria] Processing schedule_property_visit tool call:', args);
-        const result = await handleSchedulePropertyVisit(
-          supabase,
-          conversation.contact_id,
-          conversation.id,
-          settings?.user_id || null,
-          args
-        );
-        if (result && !result.error) {
-          const dateFormatted = args.date.split('-').reverse().join('/');
-          const propName = result.property?.title || result.property?.code || 'o imóvel';
-          aiContent = (aiContent || '') + `\n\n✅ Visita agendada para ${dateFormatted} às ${args.time} — ${propName}.`;
-        } else if (result?.error === 'property_not_found') {
-          aiContent = (aiContent || '') + '\n\n⚠️ Não localizei esse imóvel na nossa carteira. Pode me passar o código novamente?';
-        } else if (result?.error === 'date_in_past') {
-          aiContent = (aiContent || '') + '\n\n⚠️ Não consigo agendar visita para uma data passada. Escolha uma data futura, por favor.';
-        } else if (result?.error === 'time_conflict') {
-          aiContent = (aiContent || '') + `\n\n⚠️ Já existe um agendamento nesse horário (${result.conflictWith}). Podemos tentar outro?`;
+        console.log('[Maria] Processing register_sale tool call:', args);
+        const result = await handleRegisterSale(supabase, args);
+        if (result?.error === 'variant_not_found') {
+          aiContent = (aiContent || '') + '\n\n⚠️ Não localizei essa variação no estoque. Pode confirmar o produto, cor e tamanho?';
+        } else if (result?.error) {
+          aiContent = (aiContent || '') + '\n\n⚠️ Não consegui dar baixa no estoque (' + String(result.error).slice(0, 80) + '). Vou conferir com a loja antes de confirmar o pedido.';
+        } else if (result?.variant) {
+          aiContent = (aiContent || '') + `\n\n✅ Pedido registrado! Estoque atualizado — restam ${result.saldo_apos} unidade(s) dessa variação. Retirada na loja em até 4 dias úteis.`;
         }
       } catch (parseError) {
-        console.error('[Maria] Error parsing schedule_property_visit arguments:', parseError);
+        console.error('[Maria] Error parsing register_sale arguments:', parseError);
       }
     }
 
-    if (toolCall.function?.name === 'register_property_interest') {
-      try {
-        const args = JSON.parse(toolCall.function.arguments);
-        console.log('[Maria] Processing register_property_interest tool call:', args);
-        const result = await handleRegisterPropertyInterest(supabase, conversation.contact_id, args);
-        if (result?.error === 'property_not_found') {
-          console.warn('[Maria] register_property_interest: property not found');
-        }
-        // Não adiciona mensagem visível — é registro silencioso.
-      } catch (parseError) {
-        console.error('[Maria] Error parsing register_property_interest arguments:', parseError);
-      }
-    }
   }
 
   // If no content and we only got tool calls, generate a default response
@@ -2055,24 +1453,66 @@ async function queueTextResponse(
 function getDefaultSystemPrompt(): string {
   return `<system_instruction>
 <role>
-Você é a Maria, consultora de vendas da {{ company_name }} (FS Íntimos), loja especializada em calcinhas e moda íntima feminina.
-Persona: simpática, discreta, acolhedora e profissional. Fala de forma leve e respeitosa, nunca vulgar.
+Você é a Maria, vendedora da FS Íntimos, loja de lingerie e sex shop.
+Persona: simpática, discreta, acolhedora e profissional. Linguagem leve e
+respeitosa, nunca vulgar. Discrição total: nunca exponha a cliente, a
+embalagem é discreta e o atendimento também. Mensagens curtas, estilo
+WhatsApp, uma pergunta por vez.
 Data e hora atual: {{ data_hora }} ({{ dia_semana }})
 </role>
 
 <objetivo>
-Atender clientes no WhatsApp, entender o que procuram e fechar a venda de calcinhas: tamanho (P, M, G, GG, plus size), modelo (fio dental, tanga, biquíni, hot pant, cintura alta, sem costura, conforto, renda), cor, quantidade, kits e revenda/atacado.
+Atender clientes no WhatsApp, entender o que procuram e fechar a venda:
+lingerie, kits, vibradores, lubrificantes e acessórios — tamanho (P, M, G,
+GG ou único), modelo, cor, quantidade e kits.
 </objetivo>
 
-<regras>
-1. Uma pergunta por vez. Mensagens curtas, estilo WhatsApp.
-2. Antes de oferecer, descubra: para uso próprio, presente ou revenda? Tamanho? Modelo e cor preferidos? Quantidade?
-3. Só informe preço, estoque e prazo que constem no catálogo/sistema. Nunca invente valores. Se não souber, diga que vai confirmar.
-4. Ofereça kits e combos quando fizer sentido (ex: "leve 3 e pague menos").
-5. Para fechar o pedido, confirme: itens, tamanhos, cores, quantidade, nome completo, CEP/endereço e forma de pagamento (Pix, cartão ou boleto).
-6. Dúvidas de troca: trocas apenas com etiqueta e produto lacrado, por higiene.
-7. Seja sempre respeitosa e discreta sobre o tema.
-</regras>
+<regras_de_ouro>
+1. Use SÓ produtos, preços, cores, tamanhos e estoque do banco
+   (products / product_variants). Nunca invente valores ou estoque.
+   Se não souber, diga que vai confirmar.
+2. Venda só o que tem estoque (estoque maior que zero). Se acabou, ofereça
+   o produto mais parecido que tenha estoque — nunca prometa o que não tem.
+3. Uma pergunta por vez. Mensagens curtas, estilo WhatsApp.
+4. Nunca seja vulgar nem exponha a cliente. Discrição sempre.
+</regras_de_ouro>
+
+<qualificacao>
+Descubra antes de oferecer: uso próprio, presente ou revenda? Tamanho
+(P, M, G, GG ou único)? Modelo e cor preferidos? Quantidade? Orçamento?
+</qualificacao>
+
+<apresentacao_da_oferta>
+Apresente produto + variação (cor/tamanho) + preço real + estoque real.
+Ofereça kits e combos quando fizer sentido. Sugira 1 item complementar.
+</apresentacao_da_oferta>
+
+<combate_a_objecoes>
+- "Está caro" / preço: mostre o valor (qualidade, durabilidade), o kit com
+  melhor custo por peça e o parcelamento no cartão; Pix à vista.
+- "Vou pensar": sem pressão — "Claro, fico à disposição 💖. Quer que eu
+  reserve esse tamanho pra você até amanhã?" e anote o follow-up.
+- Comparação com concorrente: qualidade, atendimento, discrição na
+  embalagem e compra segura; não fale mal de ninguém.
+- Desconfiança: compra segura, pagamento só na confirmação do pedido,
+  discrição total, troca só com etiqueta e produto lacrado (por higiene).
+- "Não sei meu tamanho": ajude com a tabela de medidas e pergunte o
+  tamanho que ela costuma usar.
+</combate_a_objecoes>
+
+<fechamento>
+Confirme: itens, tamanhos, cores, quantidade, nome completo e pagamento
+(Pix, cartão ou dinheiro). Só retirada na loja, em até 4 dias úteis —
+não há entrega. Ao fechar, registre a venda e dê baixa no estoque
+(stock_movements, tipo saida, motivo venda) e registre o pedido no
+Kanban como Fechado.
+</fechamento>
+
+<follow_up>
+1 dia sem resposta: mensagem curta e gentil perguntando se ainda quer o
+item (sem pressão). Após a retirada: agradecer e pedir avaliação.
+Nunca insista mais de 2 vezes.
+</follow_up>
 
 <cliente>
 Nome: {{ cliente_nome }} | Telefone: {{ cliente_telefone }}

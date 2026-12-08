@@ -964,7 +964,7 @@ const ApiSettings = forwardRef<ApiSettingsRef>((props, ref) => {
         </div>
 
         <p className="text-xs text-slate-400 mb-4">
-          Sem essa configuração, os corretores não conseguem conectar suas agendas Google e a
+          Sem essa configuração, os membros da equipe não conseguem conectar suas agendas Google e a
           Maria não consegue criar visitas no calendário.
         </p>
 

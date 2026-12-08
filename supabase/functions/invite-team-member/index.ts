@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Apenas admins podem convidar corretores.
+  // Apenas admins podem convidar membros da equipe.
   const { data: roleRow, error: roleErr } = await admin
     .from("user_roles")
     .select("role")
@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "role_check_failed" }, 500);
   }
   if (!roleRow || roleRow.role !== "admin") {
-    return jsonResponse({ error: "forbidden", message: "Apenas administradores podem convidar corretores." }, 403);
+    return jsonResponse({ error: "forbidden", message: "Apenas administradores podem convidar membros da equipe." }, 403);
   }
 
   const { data: member, error: selErr } = await admin
@@ -87,7 +87,7 @@ Deno.serve(async (req) => {
   if (!member) return jsonResponse({ error: "team_member not found" }, 404);
   if (member.auth_user_id) {
     return jsonResponse(
-      { error: "already_active", message: "Esse corretor já completou o cadastro." },
+      { error: "already_active", message: "Esse membro da equipe já completou o cadastro." },
       409,
     );
   }

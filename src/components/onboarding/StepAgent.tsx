@@ -71,9 +71,9 @@ export const StepAgent: React.FC<StepAgentProps> = ({
         >
           <Bot className="w-8 h-8 text-accent" />
         </motion.div>
-        <h3 className="text-xl font-semibold text-foreground mb-2">Configuração da Maria como Corretora</h3>
+        <h3 className="text-xl font-semibold text-foreground mb-2">Configuração da Maria como vendedora</h3>
         <p className="text-muted-foreground text-sm max-w-md mx-auto">
-          Personalize como sua corretora IA conversa com os clientes. Use o prompt padrão ou ajuste com informações específicas da sua imobiliária.
+          Personalize como a Maria, vendedora da FS Íntimos, conversa com as clientes. Use o prompt padrão ou ajuste com informações da loja (produtos, preços, retirada).
         </p>
       </motion.div>
 
@@ -128,11 +128,11 @@ export const StepAgent: React.FC<StepAgentProps> = ({
             id="systemPrompt"
             value={systemPrompt}
             onChange={(e) => onSystemPromptChange(e.target.value)}
-            placeholder="Descreva como a Maria deve atender, tom de voz, regiões de atuação, diferenciais da imobiliária e o que ela pode (ou não) prometer..."
+            placeholder="Descreva como a Maria deve atender, tom de voz, produtos da loja, discrição e o que ela pode (ou não) prometer..."
             className="min-h-[200px] resize-none focus:ring-accent"
           />
           <p className="text-xs text-muted-foreground">
-            O prompt padrão já vem com knowledge base imobiliária brasileira (tipos de imóvel, financiamento, etapas de venda). Use variáveis como {'{{ cliente_nome }}'}, {'{{ data_hora }}'} para personalização dinâmica.
+            O prompt padrão já vem com o roteiro de vendas da FS Íntimos (qualificação, produtos e estoque, objeções, fechamento com retirada). Use variáveis como {'{{ cliente_nome }}'}, {'{{ data_hora }}'} para personalização dinâmica.
           </p>
         </motion.div>
 
@@ -143,13 +143,13 @@ export const StepAgent: React.FC<StepAgentProps> = ({
         >
           <h4 className="text-sm font-medium text-foreground mb-2 flex items-center gap-2">
             <Lightbulb className="w-4 h-4 text-accent" />
-            Dicas para um bom prompt imobiliário
+            Dicas para um bom prompt de vendas
           </h4>
           <ul className="text-xs text-muted-foreground space-y-1">
-            <li>• Liste bairros e regiões onde a imobiliária atua</li>
-            <li>• Indique tipos de imóvel da carteira (alto padrão, popular, comercial)</li>
-            <li>• Defina o tom (consultivo, formal, próximo) e proibições (não prometer aprovação de financiamento)</li>
-            <li>• Inclua diferenciais (corretora premiada, atendimento 24h, fotos profissionais)</li>
+            <li>• Liste os produtos, tamanhos e cores que a loja vende</li>
+            <li>• Indique os produtos e categorias da loja (lingerie, kits, vibradores, lubrificantes, acessórios)</li>
+            <li>• Defina o tom (simpático, discreto, próximo) e proibições (nunca inventar preço ou estoque, nunca ser vulgar)</li>
+            <li>• Inclua diferenciais (discrição total, embalagem discreta, retirada em até 4 dias úteis)</li>
           </ul>
         </motion.div>
       </div>

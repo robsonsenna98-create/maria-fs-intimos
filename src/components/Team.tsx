@@ -73,7 +73,7 @@ const Team: React.FC = () => {
       setRegistrationSettingsId(settingsData?.id ?? null);
 
       // Verifica se as credenciais Google do tenant já foram configuradas
-      // (precisamos delas para o OAuth do corretor funcionar).
+      // (precisamos delas para o OAuth do membro da equipe funcionar).
       const { data: ninaData } = await supabase
         .from('nina_settings')
         .select('google_client_id, google_client_secret_vault_key')
@@ -341,7 +341,7 @@ const Team: React.FC = () => {
           </div>
           <p className="text-xs text-slate-500 sm:text-right max-w-xs flex items-start gap-1.5">
             <Mail className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-500" />
-            <span>Ao convidar, enviamos um e-mail para o corretor concluir o cadastro e conectar a agenda do Google.</span>
+            <span>Ao convidar, enviamos um e-mail para o membro da equipe concluir o cadastro e conectar a agenda do Google.</span>
           </p>
         </div>
       </div>
@@ -725,7 +725,7 @@ const Team: React.FC = () => {
                                 <h4 className="text-sm font-semibold text-white">Convite por email</h4>
                             </div>
                             <p className="text-xs text-slate-400">
-                                Envie um email com link para o corretor criar a senha e ativar a conta.
+                                Envie um email com link para o membro da equipe criar a senha e ativar a conta.
                             </p>
                             <Button
                                 type="button"
@@ -797,7 +797,7 @@ const Team: React.FC = () => {
                     <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-800 bg-slate-950/50">
                         <div className="flex flex-col">
                             <Label className="text-sm font-medium text-white">Disponível para visitas</Label>
-                            <span className="text-xs text-slate-500">A Maria só sugere visitas para corretores disponíveis.</span>
+                            <span className="text-xs text-slate-500">A Maria só atribui follow-ups a membros da equipe disponíveis.</span>
                         </div>
                         <Switch
                             checked={editFormData.is_available_for_visits}
@@ -849,7 +849,7 @@ const Team: React.FC = () => {
                         ) : (
                             <div className="flex flex-col gap-2">
                                 <p className="text-xs text-slate-400">
-                                    Conecte a conta Google deste corretor para que a Maria crie visitas
+                                    Conecte a conta Google deste membro da equipe para que a Maria crie follow-ups
                                     diretamente na agenda dele.
                                 </p>
                                 <Button
@@ -872,7 +872,7 @@ const Team: React.FC = () => {
                                 </Button>
                                 {!googleCredentialsConfigured && (
                                     <p className="text-[10px] text-amber-400">
-                                        Configure as credenciais Google em Configurações antes de conectar corretores.
+                                        Configure as credenciais Google em Configurações antes de conectar membros da equipe.
                                     </p>
                                 )}
                             </div>

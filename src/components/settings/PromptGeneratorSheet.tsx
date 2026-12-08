@@ -131,7 +131,7 @@ const PromptGeneratorSheet: React.FC<PromptGeneratorSheetProps> = ({
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-300">
-                  Nome do Corretor IA <span className="text-red-400">*</span>
+                  Nome da vendedora IA <span className="text-red-400">*</span>
                 </label>
                 <input
                   type="text"

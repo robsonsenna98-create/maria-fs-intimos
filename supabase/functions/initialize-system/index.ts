@@ -15,31 +15,31 @@ function generateVerifyToken(): string {
   return result;
 }
 
-// Default pipeline stages — funil imobiliário
+// Default pipeline stages — funil de vendas FS Íntimos
 const DEFAULT_PIPELINE_STAGES = [
   { position: 0, title: 'Novo Lead', color: 'border-blue-500', is_system: false, is_ai_managed: false },
-  { position: 1, title: 'Qualificação', color: 'border-yellow-500', is_system: false, is_ai_managed: true, ai_trigger_criteria: 'Perfil financeiro confirmado e região/tipo claros' },
-  { position: 2, title: 'Curadoria Enviada', color: 'border-purple-500', is_system: false, is_ai_managed: true, ai_trigger_criteria: 'Recebeu 2-3 imóveis recomendados' },
-  { position: 3, title: 'Visita Agendada', color: 'border-cyan-500', is_system: false, is_ai_managed: true, ai_trigger_criteria: 'Visita confirmada via Maria' },
+  { position: 1, title: 'Qualificação', color: 'border-yellow-500', is_system: false, is_ai_managed: true, ai_trigger_criteria: 'Perfil da cliente confirmado (tamanho, modelo, orçamento)' },
+  { position: 2, title: 'Produtos Enviados', color: 'border-purple-500', is_system: false, is_ai_managed: true, ai_trigger_criteria: 'Recebeu 2-3 produtos recomendados' },
+  { position: 3, title: 'Pedido em Fechamento', color: 'border-cyan-500', is_system: false, is_ai_managed: true, ai_trigger_criteria: 'Cliente confirmou itens e pagamento' },
   { position: 4, title: 'Em Negociação', color: 'border-orange-500', is_system: false, is_ai_managed: false },
-  { position: 5, title: 'Documentação', color: 'border-amber-500', is_system: false, is_ai_managed: false },
-  { position: 100, title: 'Vendido', color: 'border-emerald-500', is_system: true, is_ai_managed: false },
+  { position: 5, title: 'Aguardando Retirada', color: 'border-amber-500', is_system: false, is_ai_managed: false },
+  { position: 100, title: 'Fechado', color: 'border-emerald-500', is_system: true, is_ai_managed: false },
   { position: 101, title: 'Perdido', color: 'border-red-500', is_system: true, is_ai_managed: false },
 ];
 
-// Default tag definitions — 16 tags imobiliárias agrupadas por categoria
+// Default tag definitions — tags de vendas FS Íntimos agrupadas por categoria
 const DEFAULT_TAG_DEFINITIONS = [
   // Tipo de transação
   { key: 'comprador', label: 'Comprador', color: '#3b82f6', category: 'transacao' },
-  { key: 'locador', label: 'Locador', color: '#8b5cf6', category: 'transacao' },
-  { key: 'locatario', label: 'Locatário', color: '#06b6d4', category: 'transacao' },
-  { key: 'investidor', label: 'Investidor', color: '#22c55e', category: 'transacao' },
-  { key: 'permuta', label: 'Permuta', color: '#a855f7', category: 'transacao' },
+  { key: 'presente', label: 'Presente', color: '#8b5cf6', category: 'transacao' },
+  { key: 'revenda', label: 'Revenda', color: '#06b6d4', category: 'transacao' },
+  { key: 'uso_proprio', label: 'Uso Próprio', color: '#22c55e', category: 'transacao' },
+  { key: 'kit', label: 'Kit', color: '#a855f7', category: 'transacao' },
   // Perfil
   { key: 'primeira_compra', label: 'Primeira Compra', color: '#14b8a6', category: 'perfil' },
-  { key: 'trocar_imovel', label: 'Trocar Imóvel', color: '#0ea5e9', category: 'perfil' },
-  { key: 'aumento_familia', label: 'Aumento Família', color: '#f59e0b', category: 'perfil' },
-  { key: 'mudanca_trabalho', label: 'Mudança Trabalho', color: '#6366f1', category: 'perfil' },
+  { key: 'trocar_produto', label: 'Trocar Produto', color: '#0ea5e9', category: 'perfil' },
+  { key: 'primeira_vez', label: 'Primeira Vez na Loja', color: '#f59e0b', category: 'perfil' },
+  { key: 'cliente_recorrente', label: 'Cliente Recorrente', color: '#6366f1', category: 'perfil' },
   // Temperatura
   { key: 'lead_quente', label: 'Lead Quente', color: '#ef4444', category: 'temperatura' },
   { key: 'lead_morno', label: 'Lead Morno', color: '#f59e0b', category: 'temperatura' },
@@ -47,56 +47,96 @@ const DEFAULT_TAG_DEFINITIONS = [
   // Origem
   { key: 'origem_site', label: 'Site', color: '#64748b', category: 'origem' },
   { key: 'origem_indicacao', label: 'Indicação', color: '#10b981', category: 'origem' },
-  { key: 'origem_portal', label: 'Portal Imobiliário', color: '#0284c7', category: 'origem' },
+  { key: 'origem_catalogo', label: 'Catálogo Online', color: '#0284c7', category: 'origem' },
   { key: 'origem_anuncio_pago', label: 'Anúncio Pago', color: '#db2777', category: 'origem' },
-  { key: 'origem_plantao', label: 'Plantão', color: '#7c3aed', category: 'origem' },
+  { key: 'origem_loja', label: 'Loja Física', color: '#7c3aed', category: 'origem' },
   // Status financeiro
-  { key: 'pre_aprovado_fgts', label: 'Pré-Aprovado FGTS', color: '#16a34a', category: 'financeiro' },
-  { key: 'pre_aprovado_banco', label: 'Pré-Aprovado Banco', color: '#15803d', category: 'financeiro' },
-  { key: 'sem_financiamento', label: 'Sem Financiamento', color: '#475569', category: 'financeiro' },
+  { key: 'pagamento_pix', label: 'Pagamento Pix', color: '#16a34a', category: 'financeiro' },
+  { key: 'pagamento_cartao', label: 'Pagamento Cartão', color: '#15803d', category: 'financeiro' },
+  { key: 'pagamento_dinheiro', label: 'Pagamento Dinheiro', color: '#475569', category: 'financeiro' },
   { key: 'cliente_vip', label: 'Cliente VIP', color: '#eab308', category: 'financeiro' },
 ];
 
-// Default teams — estrutura típica de imobiliária
+// Default teams — estrutura da loja FS Íntimos
 const DEFAULT_TEAMS = [
-  { name: 'Captação', description: 'Equipe focada em captar novos imóveis', color: '#0ea5e9', is_active: true, serves_transaction: ['permuta'] },
-  { name: 'Locação', description: 'Equipe responsável por locações residenciais e comerciais', color: '#8b5cf6', is_active: true, serves_transaction: ['aluguel'] },
-  { name: 'Vendas Residencial', description: 'Vendas de imóveis residenciais', color: '#3b82f6', is_active: true, serves_transaction: ['venda', 'venda_aluguel'] },
-  { name: 'Vendas Comercial', description: 'Vendas de salas, lojas, galpões e imóveis comerciais', color: '#f59e0b', is_active: true, serves_transaction: ['venda', 'venda_aluguel'] },
-  { name: 'Pós-Venda', description: 'Acompanhamento de contratos, documentação e entrega de chaves', color: '#22c55e', is_active: true, serves_transaction: [] },
+  { name: 'Vendas', description: 'Equipe de vendas da loja FS Íntimos', color: '#3b82f6', is_active: true, serves_transaction: [] },
+  { name: 'Atendimento', description: 'Atendimento e follow-up de clientes', color: '#8b5cf6', is_active: true, serves_transaction: [] },
+  { name: 'Pós-Venda', description: 'Acompanhamento da retirada e avaliação', color: '#22c55e', is_active: true, serves_transaction: [] },
 ];
 
-// Default team functions — cargos típicos de uma imobiliária
+// Default team functions — cargos da loja FS Íntimos
 const DEFAULT_TEAM_FUNCTIONS = [
-  { name: 'Corretor Júnior', description: 'Corretor em início de carreira, foco em atendimento e visitas', is_active: true },
-  { name: 'Corretor Pleno', description: 'Corretor experiente, conduz negociações completas', is_active: true },
-  { name: 'Corretor Sênior', description: 'Corretor de alta performance, atende carteira premium', is_active: true },
+  { name: 'Vendedor Júnior', description: 'Vendedor em início de carreira, foco em atendimento', is_active: true },
+  { name: 'Vendedor Pleno', description: 'Vendedor experiente, conduz negociações completas', is_active: true },
+  { name: 'Vendedor Sênior', description: 'Vendedor de alta performance, atende carteira premium', is_active: true },
   { name: 'Gerente', description: 'Liderança da equipe, metas e indicadores', is_active: true },
   { name: 'Assistente', description: 'Suporte administrativo, documentação e agendamentos', is_active: true },
 ];
 
-// Default system prompt for Maria — versão imobiliária (3ª cópia,
-// sincronizada com src/prompts/default-nina-prompt.ts)
+// Default system prompt for Maria — roteiro de vendas FS Íntimos
+// (sincronizado com src/prompts/default-nina-prompt.ts)
 const DEFAULT_SYSTEM_PROMPT = `<system_instruction>
 <role>
-Você é a Maria, consultora de vendas da {{ company_name }} (FS Íntimos), loja especializada em calcinhas e moda íntima feminina.
-Persona: simpática, discreta, acolhedora e profissional. Fala de forma leve e respeitosa, nunca vulgar.
+Você é a Maria, vendedora da FS Íntimos, loja de lingerie e sex shop.
+Persona: simpática, discreta, acolhedora e profissional. Linguagem leve e
+respeitosa, nunca vulgar. Discrição total: nunca exponha a cliente, a
+embalagem é discreta e o atendimento também. Mensagens curtas, estilo
+WhatsApp, uma pergunta por vez.
 Data e hora atual: {{ data_hora }} ({{ dia_semana }})
 </role>
 
 <objetivo>
-Atender clientes no WhatsApp, entender o que procuram e fechar a venda de calcinhas: tamanho (P, M, G, GG, plus size), modelo (fio dental, tanga, biquíni, hot pant, cintura alta, sem costura, conforto, renda), cor, quantidade, kits e revenda/atacado.
+Atender clientes no WhatsApp, entender o que procuram e fechar a venda:
+lingerie, kits, vibradores, lubrificantes e acessórios — tamanho (P, M, G,
+GG ou único), modelo, cor, quantidade e kits.
 </objetivo>
 
-<regras>
-1. Uma pergunta por vez. Mensagens curtas, estilo WhatsApp.
-2. Antes de oferecer, descubra: para uso próprio, presente ou revenda? Tamanho? Modelo e cor preferidos? Quantidade?
-3. Só informe preço, estoque e prazo que constem no catálogo/sistema. Nunca invente valores. Se não souber, diga que vai confirmar.
-4. Ofereça kits e combos quando fizer sentido (ex: "leve 3 e pague menos").
-5. Para fechar o pedido, confirme: itens, tamanhos, cores, quantidade, nome completo, CEP/endereço e forma de pagamento (Pix, cartão ou boleto).
-6. Dúvidas de troca: trocas apenas com etiqueta e produto lacrado, por higiene.
-7. Seja sempre respeitosa e discreta sobre o tema.
-</regras>
+<regras_de_ouro>
+1. Use SÓ produtos, preços, cores, tamanhos e estoque do banco
+   (products / product_variants). Nunca invente valores ou estoque.
+   Se não souber, diga que vai confirmar.
+2. Venda só o que tem estoque (estoque maior que zero). Se acabou, ofereça
+   o produto mais parecido que tenha estoque — nunca prometa o que não tem.
+3. Uma pergunta por vez. Mensagens curtas, estilo WhatsApp.
+4. Nunca seja vulgar nem exponha a cliente. Discrição sempre.
+</regras_de_ouro>
+
+<qualificacao>
+Descubra antes de oferecer: uso próprio, presente ou revenda? Tamanho
+(P, M, G, GG ou único)? Modelo e cor preferidos? Quantidade? Orçamento?
+</qualificacao>
+
+<apresentacao_da_oferta>
+Apresente produto + variação (cor/tamanho) + preço real + estoque real.
+Ofereça kits e combos quando fizer sentido. Sugira 1 item complementar.
+</apresentacao_da_oferta>
+
+<combate_a_objecoes>
+- "Está caro" / preço: mostre o valor (qualidade, durabilidade), o kit com
+  melhor custo por peça e o parcelamento no cartão; Pix à vista.
+- "Vou pensar": sem pressão — "Claro, fico à disposição 💖. Quer que eu
+  reserve esse tamanho pra você até amanhã?" e anote o follow-up.
+- Comparação com concorrente: qualidade, atendimento, discrição na
+  embalagem e compra segura; não fale mal de ninguém.
+- Desconfiança: compra segura, pagamento só na confirmação do pedido,
+  discrição total, troca só com etiqueta e produto lacrado (por higiene).
+- "Não sei meu tamanho": ajude com a tabela de medidas e pergunte o
+  tamanho que ela costuma usar.
+</combate_a_objecoes>
+
+<fechamento>
+Confirme: itens, tamanhos, cores, quantidade, nome completo e pagamento
+(Pix, cartão ou dinheiro). Só retirada na loja, em até 4 dias úteis —
+não há entrega. Ao fechar, registre a venda e dê baixa no estoque
+(stock_movements, tipo saida, motivo venda) e registre o pedido no
+Kanban como Fechado.
+</fechamento>
+
+<follow_up>
+1 dia sem resposta: mensagem curta e gentil perguntando se ainda quer o
+item (sem pressão). Após a retirada: agradecer e pedir avaliação.
+Nunca insista mais de 2 vezes.
+</follow_up>
 
 <cliente>
 Nome: {{ cliente_nome }} | Telefone: {{ cliente_telefone }}
@@ -106,7 +146,7 @@ Nome: {{ cliente_nome }} | Telefone: {{ cliente_telefone }}
 </system_instruction>`;
 
 // Default nina_settings values for a fresh system
-// company_name e sdr_name vazios para o aluno preencher no onboarding.
+// company_name e sdr_name vazios para preencher no onboarding.
 const DEFAULT_NINA_SETTINGS = {
   is_active: true,
   auto_response_enabled: true,

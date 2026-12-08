@@ -12,7 +12,6 @@ import { useCompanySettings } from '@/hooks/useCompanySettings';
 import { api } from '@/services/api';
 import { TagSelector } from './TagSelector';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
-import { PropertyInterestsBlock } from './PropertyInterestsBlock';
 
 const ChatInterface: React.FC = () => {
   const { conversations, loading, sendMessage, updateStatus, markAsRead, assignConversation } = useConversations();
@@ -679,8 +678,6 @@ const ChatInterface: React.FC = () => {
 
                 <div className="h-px bg-slate-800/50 w-full"></div>
 
-                {/* Property Interests (Fase 4) */}
-                <PropertyInterestsBlock contactId={activeChat.contactId} />
 
                 {/* Assigned User */}
                 <div className="space-y-3">

@@ -153,15 +153,15 @@ ESTÁGIO ATUAL DO DEAL: ${currentDeal?.stage || 'Sem estágio'}` : ''}
                 enum: ["unknown", "immediate", "1month", "3months", "6months+"],
                 description: "Timeline de decisão baseado em urgência"
               },
-              property_type: {
+              product_category: {
                 type: "array",
-                items: { type: "string", enum: ["apartamento", "casa", "cobertura", "loft", "sobrado", "comercial", "lote", "galpao"] },
-                description: "Tipos de imóvel mencionados pelo cliente (lista, sem duplicar)"
+                items: { type: "string", enum: ["lingerie", "kits", "vibradores", "lubrificantes", "acessorios"] },
+                description: "Categorias de produto mencionadas pela cliente (lista, sem duplicar)"
               },
-              neighborhoods_interested: {
+              sizes_interested: {
                 type: "array",
                 items: { type: "string" },
-                description: "Bairros/regiões de interesse mencionados (máx 5)"
+                description: "Tamanhos mencionados (P, M, G, GG, Único — máx 5)"
               },
               budget_range_min: {
                 type: "number",
@@ -171,13 +171,10 @@ ESTÁGIO ATUAL DO DEAL: ${currentDeal?.stage || 'Sem estágio'}` : ''}
                 type: "number",
                 description: "Teto de orçamento em BRL (0 se não mencionado)"
               },
-              bedrooms_min: {
-                type: "number",
-                description: "Mínimo de quartos desejado (0 se não mencionado)"
-              },
-              financing_needed: {
-                type: "boolean",
-                description: "Cliente vai precisar de financiamento (true/false)"
+              payment_method: {
+                type: "string",
+                enum: ["pix", "cartao", "dinheiro", "unknown"],
+                description: "Forma de pagamento mencionada pela cliente"
               },
               urgency: {
                 type: "string",
@@ -186,8 +183,8 @@ ESTÁGIO ATUAL DO DEAL: ${currentDeal?.stage || 'Sem estágio'}` : ''}
               },
               purchase_intent: {
                 type: "string",
-                enum: ["comprar", "alugar", "investimento", "unknown"],
-                description: "Intenção principal do cliente"
+                enum: ["uso_proprio", "presente", "revenda", "unknown"],
+                description: "Intenção principal da cliente"
               }
             },
             required: ["interests", "pain_points", "qualification_score", "next_best_action", "budget_indication", "decision_timeline"],
@@ -283,24 +280,20 @@ ESTÁGIO ATUAL DO DEAL: ${currentDeal?.stage || 'Sem estágio'}` : ''}
 
     // Update client memory with insights
     if (insights) {
-      const prevPrefs = current_memory.lead_profile?.property_preferences || {};
-      const prevFin = current_memory.lead_profile?.financial_profile || {};
+      const prevPrefs = current_memory.lead_profile?.product_preferences || {};
+      const prevFin = current_memory.lead_profile?.payment_profile || {};
       const prevTimeline = current_memory.lead_profile?.timeline_intent || {};
 
-      const mergedPropertyPrefs = {
-        type: Array.from(new Set([
-          ...(prevPrefs.type || []),
-          ...(Array.isArray(insights.property_type) ? insights.property_type : [])
+      const mergedProductPrefs = {
+        categories: Array.from(new Set([
+          ...(prevPrefs.categories || []),
+          ...(Array.isArray(insights.product_category) ? insights.product_category : [])
         ])).slice(0, 4),
-        neighborhoods: Array.from(new Set([
-          ...(prevPrefs.neighborhoods || []),
-          ...(Array.isArray(insights.neighborhoods_interested) ? insights.neighborhoods_interested : [])
+        sizes: Array.from(new Set([
+          ...(prevPrefs.sizes || []),
+          ...(Array.isArray(insights.sizes_interested) ? insights.sizes_interested : [])
         ])).slice(0, 5),
-        bedrooms_min: insights.bedrooms_min && insights.bedrooms_min > 0
-          ? insights.bedrooms_min
-          : (prevPrefs.bedrooms_min ?? null),
-        bathrooms_min: prevPrefs.bathrooms_min ?? null,
-        parking_spots_min: prevPrefs.parking_spots_min ?? null,
+        colors: prevPrefs.colors || [],
         budget_min: insights.budget_range_min && insights.budget_range_min > 0
           ? insights.budget_range_min
           : (prevPrefs.budget_min ?? null),
@@ -312,19 +305,14 @@ ESTÁGIO ATUAL DO DEAL: ${currentDeal?.stage || 'Sem estágio'}` : ''}
         purchase_intent: insights.purchase_intent || prevPrefs.purchase_intent || 'unknown'
       };
 
-      const mergedFinancial = {
-        monthly_income: prevFin.monthly_income ?? null,
-        entry_available: prevFin.entry_available ?? null,
-        needs_financing: typeof insights.financing_needed === 'boolean'
-          ? insights.financing_needed
-          : (prevFin.needs_financing ?? null),
-        fgts_available: prevFin.fgts_available ?? null,
-        credit_score_estimate: prevFin.credit_score_estimate || 'unknown'
+      const mergedPayment = {
+        payment_method: insights.payment_method || prevFin.payment_method || 'unknown',
+        installments: prevFin.installments ?? null
       };
 
       const mergedTimeline = {
         urgency: insights.urgency || prevTimeline.urgency || 'unknown',
-        move_date_target: prevTimeline.move_date_target ?? null,
+        target_date: prevTimeline.target_date ?? null,
         reason: prevTimeline.reason || ''
       };
 
@@ -342,10 +330,10 @@ ESTÁGIO ATUAL DO DEAL: ${currentDeal?.stage || 'Sem estágio'}` : ''}
                       insights.qualification_score > 40 ? 'engaged' : 'new',
           budget_indication: insights.budget_indication,
           decision_timeline: insights.decision_timeline,
-          property_preferences: mergedPropertyPrefs,
-          financial_profile: mergedFinancial,
+          product_preferences: mergedProductPrefs,
+          payment_profile: mergedPayment,
           timeline_intent: mergedTimeline,
-          viewed_properties: current_memory.lead_profile?.viewed_properties || []
+          viewed_products: current_memory.lead_profile?.viewed_products || []
         },
         sales_intelligence: {
           ...current_memory.sales_intelligence,

@@ -27,7 +27,7 @@ export const OnboardingBanner: React.FC<OnboardingBannerProps> = ({ onOpenWizard
                 <Rocket className="w-5 h-5 text-cyan-400" />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-white">Configure a Maria Corretora</h3>
+                <h3 className="text-lg font-semibold text-white">Configure a Maria vendedora</h3>
                 <p className="text-sm text-slate-400">{completedCount}/{steps.length} passos concluídos</p>
               </div>
             </div>

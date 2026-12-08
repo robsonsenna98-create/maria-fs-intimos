@@ -794,8 +794,8 @@ WhatsApp Cloud API (resposta ao cliente)`}
                   <td className="p-4 text-slate-400">Lista completa de contatos com filtros e tags</td>
                 </tr>
                 <tr>
-                  <td className="p-4 font-mono text-slate-400">/scheduling</td>
-                  <td className="p-4 text-white">Scheduling.tsx</td>
+                  <td className="p-4 font-mono text-slate-400">/products</td>
+                  <td className="p-4 text-white">Products.tsx</td>
                   <td className="p-4 text-slate-400">Calendário de agendamentos com criação de reuniões</td>
                 </tr>
                 <tr>
@@ -880,7 +880,7 @@ WhatsApp Cloud API (resposta ao cliente)`}
                 </ul>
               </div>
               <div className="bg-slate-950 border border-slate-700 rounded-lg p-4">
-                <p className="text-amber-400 font-bold mb-2">Scheduling.tsx</p>
+                <p className="text-amber-400 font-bold mb-2">Products.tsx</p>
                 <ul className="text-xs text-slate-400 space-y-1">
                   <li>• Visualização semanal do calendário</li>
                   <li>• Criação de agendamentos</li>
@@ -2554,7 +2554,7 @@ CREATE POLICY "Allow all" ON public.minha_tabela
   { id: 'kanban', label: 'Pipeline', icon: Kanban },
   { id: 'contacts', label: 'Contatos', icon: Users },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
-  { id: 'scheduling', label: 'Agenda', icon: Calendar },
+  { id: 'products', label: 'Produtos', icon: ShoppingBag },
   { id: 'team', label: 'Time', icon: Users },
   { id: 'functions', label: 'Backend', icon: Code },
   { id: 'settings', label: 'Configurações', icon: Settings },

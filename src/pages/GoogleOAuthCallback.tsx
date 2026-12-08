@@ -61,7 +61,7 @@ export const GoogleOAuthCallback: React.FC = () => {
           <p className="text-sm text-slate-300">
             Conectado como{' '}
             <span className="font-mono text-emerald-300">{email ?? 'conta Google'}</span>. A Maria
-            já pode criar visitas diretamente na sua agenda.
+            já pode criar follow-ups diretamente na sua agenda.
           </p>
         )}
         {isError && (

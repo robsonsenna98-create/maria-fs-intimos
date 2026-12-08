@@ -405,15 +405,6 @@ const Kanban: React.FC = () => {
                         </button>
                       </div>
 
-                      {deal.propertyCode && (
-                        <div className="flex items-center gap-1.5 mb-1.5 text-[10px] text-cyan-400 font-semibold uppercase tracking-wider">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/20">
-                            {deal.propertyCode}
-                          </span>
-                          <span className="text-slate-500 normal-case tracking-normal">Imóvel relacionado</span>
-                        </div>
-                      )}
-
                       <h4 className="font-semibold text-white text-sm mb-0.5 leading-tight">{deal.title}</h4>
                       <p className="text-[10px] text-slate-400 mb-2">{deal.company}</p>
 

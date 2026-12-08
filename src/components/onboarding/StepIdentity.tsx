@@ -54,7 +54,7 @@ export const StepIdentity: React.FC<StepIdentityProps> = ({
         </motion.div>
         <h3 className="text-xl font-semibold text-foreground mb-2">Identidade da Loja</h3>
         <p className="text-muted-foreground text-sm max-w-md mx-auto">
-          Configure como sua imobiliária e a corretora IA serão identificadas no sistema.
+          Configure como a loja FS Íntimos e a vendedora IA serão identificadas no sistema.
         </p>
       </motion.div>
 
@@ -77,7 +77,7 @@ export const StepIdentity: React.FC<StepIdentityProps> = ({
         <motion.div variants={itemVariants} className="space-y-2">
           <Label htmlFor="sdrName" className="flex items-center gap-2">
             <User className="w-4 h-4 text-muted-foreground" />
-            Nome do Corretor IA
+            Nome da vendedora IA
           </Label>
           <Input
             id="sdrName"
@@ -108,7 +108,7 @@ export const StepIdentity: React.FC<StepIdentityProps> = ({
               <span className="text-foreground font-medium">{companyName || 'FS Íntimos'}</span>
             </p>
             <p className="text-muted-foreground">
-              <span className="text-muted-foreground/70">Corretor IA:</span>{' '}
+              <span className="text-muted-foreground/70">Vendedora IA:</span>{' '}
               <span className="text-primary font-medium">{sdrName || 'Maria'}</span>
             </p>
           </div>

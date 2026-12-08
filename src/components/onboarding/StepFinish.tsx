@@ -84,11 +84,11 @@ export const StepFinish: React.FC<StepFinishProps> = ({
   
   const getDefaultTestMessage = () => {
     if (sdrName && companyName) {
-      return `Olá! Aqui é ${sdrName}, corretora da ${companyName}. Esta é uma mensagem de teste do sistema.`;
+      return `Olá! Aqui é a ${sdrName}, vendedora da ${companyName}. Esta é uma mensagem de teste do sistema.`;
     } else if (sdrName) {
       return `Olá! Aqui é ${sdrName}. Esta é uma mensagem de teste do sistema.`;
     } else if (companyName) {
-      return `Olá! Aqui é a corretora virtual da ${companyName}. Esta é uma mensagem de teste do sistema.`;
+      return `Olá! Aqui é a vendedora virtual da ${companyName}. Esta é uma mensagem de teste do sistema.`;
     }
     return 'Olá! Esta é uma mensagem de teste do sistema Maria.';
   };
@@ -190,7 +190,7 @@ export const StepFinish: React.FC<StepFinishProps> = ({
         </motion.div>
         <h3 className="text-xl font-semibold text-white mb-2">Tudo pronto!</h3>
         <p className="text-slate-400 text-sm max-w-md mx-auto">
-          Sua Maria Corretora está configurada. Faltam dois passos para ela começar a converter visitantes em visitas:
+          Sua Maria vendedora está configurada. Faltam dois passos para ela começar a vender:
         </p>
       </motion.div>
 
@@ -209,10 +209,10 @@ export const StepFinish: React.FC<StepFinishProps> = ({
           <Button
             variant="primary"
             size="sm"
-            onClick={() => navigate('/imoveis?new=1')}
+            onClick={() => navigate('/products')}
             className="self-start"
           >
-            Cadastrar primeiro imóvel
+            Ver produtos da loja
             <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
           </Button>
         </div>
@@ -225,7 +225,7 @@ export const StepFinish: React.FC<StepFinishProps> = ({
             <h4 className="text-sm font-semibold text-white">Cadastre sua equipe</h4>
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Adicione os corretores que poderão atender leads atribuídos pela Maria.
+            Adicione os membros da equipe que poderão atender leads atribuídos pela Maria.
           </p>
           <Button
             variant="secondary"
@@ -233,7 +233,7 @@ export const StepFinish: React.FC<StepFinishProps> = ({
             onClick={() => navigate('/team')}
             className="self-start"
           >
-            Adicionar corretores
+            Adicionar membros da equipe
             <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
           </Button>
         </div>

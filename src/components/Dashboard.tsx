@@ -73,7 +73,7 @@ const Dashboard: React.FC = () => {
       return period === 'today' ? 'Conversas Hoje' : `Conversas (${periodLabels[period]})`;
     }
     if (baseLabel.includes('Conversões')) {
-      return period === 'today' ? 'Visitas Agendadas' : `Visitas Agendadas (${periodLabels[period]})`;
+      return period === 'today' ? 'Pedidos Fechados' : `Pedidos Fechados (${periodLabels[period]})`;
     }
     if (baseLabel.includes('TMA') || baseLabel.includes('Tempo')) {
       return 'Tempo Médio de Resposta';
@@ -110,7 +110,7 @@ const Dashboard: React.FC = () => {
         <div>
           <h2 className="text-3xl font-bold tracking-tight text-white">Dashboard</h2>
           <p className="text-slate-400 mt-1">
-            Visão geral da performance da Maria Corretora {period === 'today' ? 'hoje' : `nos últimos ${periodLabels[period].toLowerCase()}`}.
+            Visão geral da performance da Maria vendedora {period === 'today' ? 'hoje' : `nos últimos ${periodLabels[period].toLowerCase()}`}.
           </p>
         </div>
         <div className="flex items-center gap-2 bg-slate-900 p-1 rounded-lg border border-slate-800">

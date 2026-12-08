@@ -6,14 +6,12 @@ import ChatInterface from './components/ChatInterface';
 import Contacts from './components/Contacts';
 import Settings from './components/Settings';
 import Team from './components/Team';
-import Scheduling from './components/Scheduling';
 import Kanban from './components/Kanban';
-import Properties from './components/Properties';
-import PublicProperty from './pages/PublicProperty';
 import GoogleOAuthCallback from './pages/GoogleOAuthCallback';
 import AcceptInvite from './pages/AcceptInvite';
 import Auth from './pages/Auth';
 import ProtectedRoute from './components/ProtectedRoute';
+import Products from './components/Products';
 
 import { CompanySettingsProvider } from './hooks/useCompanySettings';
 import { AuthProvider } from './hooks/useAuth';
@@ -124,7 +122,6 @@ const App: React.FC = () => {
           <Routes>
             {/* Public Routes */}
             <Route path="/auth" element={<Auth />} />
-            <Route path="/p/:code" element={<PublicProperty />} />
             <Route path="/oauth/google/callback" element={<GoogleOAuthCallback />} />
             <Route path="/accept-invite" element={<AcceptInvite />} />
 
@@ -139,8 +136,7 @@ const App: React.FC = () => {
               <Route path="/pipeline" element={<Kanban />} />
               <Route path="/chat" element={<ChatInterface />} />
               <Route path="/contacts" element={<Contacts />} />
-              <Route path="/imoveis" element={<Properties />} />
-              <Route path="/scheduling" element={<Scheduling />} />
+              <Route path="/products" element={<Products />} />
               <Route path="/team" element={<Team />} />
               <Route path="/settings" element={<Settings />} />
             </Route>

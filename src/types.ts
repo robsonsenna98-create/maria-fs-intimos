@@ -37,7 +37,7 @@ export interface TeamMember {
   google_connected_at?: string | null;
   google_last_sync_at?: string | null;
   is_available_for_visits?: boolean;
-  // Link com auth.users (NULL enquanto o corretor não aceitou o convite).
+  // Link com auth.users (NULL enquanto o membro da equipe não aceitou o convite).
   // Aliased como auth_user_id em consumidores que querem deixar a intenção
   // explícita; ambos referenciam a coluna team_members.user_id no banco.
   user_id?: string | null;
@@ -124,14 +124,9 @@ export interface Appointment {
     phone_number: string;
   };
   metadata?: AppointmentMetadata;
+  // property_id existe na tabela appointments (legado imobiliária) e não é
+  // mais usado pela interface; agendamentos agora são follow-up/reunião.
   property_id?: string | null;
-  property?: {
-    id: string;
-    code: string | null;
-    title: string | null;
-    neighborhood: string | null;
-    photos: string[];
-  };
 }
 
 export interface Deal {
@@ -156,7 +151,8 @@ export interface Deal {
   lostReason?: string;
   clientMemory?: ClientMemory;
   conversationId?: string;
-  // Imóvel relacionado (Fase 4) — lido de deals.metadata.{property_id, property_code}
+  // Legado imobiliária — lido de deals.metadata.{property_id, property_code};
+  // não usado para produtos FS Íntimos.
   propertyId?: string;
   propertyCode?: string;
 }
@@ -205,111 +201,87 @@ export type MessageFromType = 'user' | 'nina' | 'human';
 export type DBMessageStatus = 'sent' | 'delivered' | 'read' | 'failed' | 'processing';
 export type DBMessageType = 'text' | 'audio' | 'image' | 'document' | 'video';
 
-export interface PropertyPreferences {
-  type: string[];
-  neighborhoods: string[];
-  bedrooms_min: number | null;
-  bathrooms_min: number | null;
-  parking_spots_min: number | null;
+export interface ProductPreferences {
+  categories: string[];
+  sizes: string[];
+  colors: string[];
   budget_min: number | null;
   budget_max: number | null;
   must_haves: string[];
   deal_breakers: string[];
-  purchase_intent: 'comprar' | 'alugar' | 'investimento' | 'unknown';
+  purchase_intent: 'uso_proprio' | 'presente' | 'revenda' | 'unknown';
 }
 
-export interface FinancialProfile {
-  monthly_income: number | null;
-  entry_available: number | null;
-  needs_financing: boolean | null;
-  fgts_available: number | null;
-  credit_score_estimate: 'low' | 'medium' | 'high' | 'unknown';
+export interface PaymentProfile {
+  payment_method: 'pix' | 'cartao' | 'dinheiro' | 'unknown';
+  installments: number | null;
 }
 
 export interface TimelineIntent {
   urgency: 'low' | 'medium' | 'high' | 'unknown';
-  move_date_target: string | null;
+  target_date: string | null;
   reason: string;
 }
 
-export interface ViewedProperty {
-  property_id: string;
+export interface ViewedProduct {
+  product_id: string;
+  variant_id: string | null;
   viewed_at: string;
   reaction_score: number;
 }
 
-// ============= Imóveis (Fase 3 schema, UI Fase 4) =============
-export type PropertyType =
-  | 'apartamento'
-  | 'casa'
-  | 'cobertura'
-  | 'loft'
-  | 'sobrado'
-  | 'comercial'
-  | 'lote'
-  | 'galpao';
-
-export type PropertyTransaction = 'venda' | 'aluguel' | 'venda_aluguel' | 'permuta';
-
-export type PropertyStatus =
-  | 'disponivel'
-  | 'reservado'
-  | 'vendido'
-  | 'alugado'
-  | 'indisponivel';
-
-export interface Property {
+// ============= Produtos FS Íntimos (banco compartilhado do CRM) =============
+// Tabelas public.products / public.product_variants / public.stock_movements,
+// com org_id da FS Íntimos. Estoque só muda via inserts em stock_movements
+// (a trigger do CRM aplica a baixa e rejeita saldo negativo).
+export interface FSProductCategory {
   id: string;
-  code: string | null;
-  title: string | null;
-  type: PropertyType | null;
-  transaction: PropertyTransaction | null;
-  status: PropertyStatus;
-  price_sale: number | null;
-  price_rent: number | null;
-  address: string | null;
-  neighborhood: string | null;
-  city: string | null;
-  state: string | null;
-  zipcode: string | null;
-  area_total: number | null;
-  area_util: number | null;
-  bedrooms: number;
-  suites: number;
-  bathrooms: number;
-  parking_spots: number;
-  condominium_fee: number | null;
-  iptu_annual: number | null;
-  year_built: number | null;
-  features: string[];
-  photos: string[];
-  description: string | null;
-  is_featured: boolean;
-  created_at: string;
-  updated_at: string;
+  nome: string;
+  slug: string;
+  descricao: string | null;
 }
 
-export type PropertyInterestLevel = 'low' | 'medium' | 'high';
-
-export interface PropertyInterest {
+export interface FSProductVariant {
   id: string;
-  contact_id: string;
-  property_id: string;
-  interest_level: PropertyInterestLevel;
-  notes: string | null;
-  recommended_at: string | null;
-  created_at: string;
-  property?: Property;
-  contact?: { id: string; name: string | null; phone_number: string };
+  produto_id: string;
+  cor: string;
+  tamanho: string;
+  sku: string | null;
+  preco: number;
+  estoque: number;
 }
 
-export interface PropertyFilters {
+export interface FSProduct {
+  id: string;
+  nome: string;
+  descricao: string | null;
+  categoria_id: string | null;
+  categoria?: FSProductCategory | null;
+  preco: number;
+  foto_url: string | null;
+  material: string | null;
+  ativo: boolean;
+  estoque_minimo: number;
+  variants: FSProductVariant[];
+  estoque_total: number;
+}
+
+export interface FSStockMovement {
+  id: string;
+  produto_id: string;
+  variante_id: string;
+  tipo: 'entrada' | 'saida' | 'ajuste';
+  quantidade: number;
+  motivo: string | null;
+  saldo_apos: number | null;
+  created_at: string;
+}
+
+export interface FSProductFilters {
   search?: string;
-  type?: PropertyType | 'all';
-  transaction?: PropertyTransaction | 'all';
-  status?: PropertyStatus | 'all';
-  neighborhood?: string;
-  bedrooms_min?: number;
+  categoria_id?: string | 'all';
+  categoria_slug?: string | 'all';
+  only_in_stock?: boolean;
   price_min?: number;
   price_max?: number;
 }
@@ -323,10 +295,10 @@ export interface ClientMemory {
     products_discussed: string[];
     communication_style: string;
     qualification_score: number;
-    property_preferences?: PropertyPreferences;
-    financial_profile?: FinancialProfile;
+    product_preferences?: ProductPreferences;
+    payment_profile?: PaymentProfile;
     timeline_intent?: TimelineIntent;
-    viewed_properties?: ViewedProperty[];
+    viewed_products?: ViewedProduct[];
   };
   sales_intelligence: {
     pain_points: string[];
@@ -539,31 +511,26 @@ function getDefaultClientMemory(): ClientMemory {
       products_discussed: [],
       communication_style: 'unknown',
       qualification_score: 0,
-      property_preferences: {
-        type: [],
-        neighborhoods: [],
-        bedrooms_min: null,
-        bathrooms_min: null,
-        parking_spots_min: null,
+      product_preferences: {
+        categories: [],
+        sizes: [],
+        colors: [],
         budget_min: null,
         budget_max: null,
         must_haves: [],
         deal_breakers: [],
         purchase_intent: 'unknown'
       },
-      financial_profile: {
-        monthly_income: null,
-        entry_available: null,
-        needs_financing: null,
-        fgts_available: null,
-        credit_score_estimate: 'unknown'
+      payment_profile: {
+        payment_method: 'unknown',
+        installments: null
       },
       timeline_intent: {
         urgency: 'unknown',
-        move_date_target: null,
+        target_date: null,
         reason: ''
       },
-      viewed_properties: []
+      viewed_products: []
     },
     sales_intelligence: {
       pain_points: [],

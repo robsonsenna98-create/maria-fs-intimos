@@ -1,5 +1,5 @@
 // Salva credenciais do Google Cloud OAuth (client_id + client_secret) usadas
-// por todos os corretores. client_id vai em nina_settings.google_client_id em
+// por todos os membros da equipe. client_id vai em nina_settings.google_client_id em
 // texto puro (não é segredo). client_secret vai pro Supabase Vault usando o
 // helper compartilhado `vault.write` (mesmo padrão de _shared/google.ts).
 //

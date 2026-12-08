@@ -293,7 +293,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
       case 0: // Identity
         console.log('[OnboardingWizard] Step 0 (Identity) values:', { companyName, sdrName });
         if (!companyName?.trim()) issues.push('Nome da empresa está vazio');
-        if (!sdrName?.trim()) issues.push('Nome do corretor IA está vazio');
+        if (!sdrName?.trim()) issues.push('Nome da vendedora IA está vazio');
         break;
       case 1: // WhatsApp
         console.log('[OnboardingWizard] Step 1 (WhatsApp) values:', { 
@@ -755,7 +755,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
                     <Settings2 className="w-5 h-5 text-cyan-400" />
                   </motion.div>
                   <div>
-                    <h2 className="text-xl font-semibold text-white">Configuração Inicial — Maria Corretora</h2>
+                    <h2 className="text-xl font-semibold text-white">Configuração Inicial — Maria vendedora</h2>
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className="text-sm text-slate-400">Passo</span>
                       <motion.span 

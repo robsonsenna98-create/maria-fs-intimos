@@ -8,9 +8,10 @@ import {
   DBConversation,
   DBMessage,
   UIConversation,
-  Property,
-  PropertyFilters,
-  PropertyInterest,
+  FSProduct,
+  FSProductVariant,
+  FSProductFilters,
+  FSStockMovement,
   transformDBToUIConversation
 } from '../types';
 import { MOCK_CONTACTS, MOCK_TEAM, MOCK_APPOINTMENTS, MOCK_DEALS } from '../constants';
@@ -683,8 +684,7 @@ export const api = {
       .from('appointments')
       .select(`
         *,
-        contact:contacts(id, name, phone_number),
-        property:properties(id, code, title, neighborhood, photos)
+        contact:contacts(id, name, phone_number)
       `)
       .order('date', { ascending: true })
       .order('time', { ascending: true });
@@ -715,13 +715,6 @@ export const api = {
       } : undefined,
       metadata: a.metadata as Appointment['metadata'],
       property_id: a.property_id ?? null,
-      property: a.property ? {
-        id: a.property.id,
-        code: a.property.code ?? null,
-        title: a.property.title ?? null,
-        neighborhood: a.property.neighborhood ?? null,
-        photos: Array.isArray(a.property.photos) ? a.property.photos : [],
-      } : undefined,
     }));
   },
 
@@ -738,7 +731,6 @@ export const api = {
     attendees?: string[];
     contact_id?: string;
     meeting_url?: string;
-    property_id?: string | null;
   }): Promise<Appointment> => {
     const userId = await getCurrentUserId();
 
@@ -754,7 +746,6 @@ export const api = {
         attendees: appointment.attendees || [],
         contact_id: appointment.contact_id,
         meeting_url: appointment.meeting_url,
-        property_id: appointment.property_id ?? null,
         status: 'scheduled',
         user_id: userId
       } as any)
@@ -1619,137 +1610,163 @@ export const api = {
     return (data || []).reverse(); // Reverter para ordem cronológica
   },
 
-  // ============= Imóveis (properties) =============
+  // ============= Produtos FS Íntimos (banco compartilhado do CRM) =============
+  // Lê public.products + public.product_variants + public.product_categories.
+  // O RLS do CRM já isola por org_id (get_user_org_id(auth.uid())); não
+  // criamos tabelas duplicadas. Estoque NUNCA é alterado por UPDATE direto:
+  // só via inserts em stock_movements (a trigger do CRM aplica a baixa e
+  // rejeita saldo negativo). Preço exibido é sempre o da variação.
 
-  fetchProperties: async (filters: PropertyFilters = {}): Promise<Property[]> => {
-    let query = (supabase as any)
-      .from('properties')
-      .select('*')
-      .order('is_featured', { ascending: false })
-      .order('created_at', { ascending: false });
-
-    if (filters.type && filters.type !== 'all') query = query.eq('type', filters.type);
-    if (filters.transaction && filters.transaction !== 'all') query = query.eq('transaction', filters.transaction);
-    if (filters.status && filters.status !== 'all') query = query.eq('status', filters.status);
-    if (filters.neighborhood) query = query.ilike('neighborhood', `%${filters.neighborhood}%`);
-    if (typeof filters.bedrooms_min === 'number') query = query.gte('bedrooms', filters.bedrooms_min);
-    if (typeof filters.price_min === 'number') query = query.gte('price_sale', filters.price_min);
-    if (typeof filters.price_max === 'number') query = query.lte('price_sale', filters.price_max);
-    if (filters.search) {
-      const s = filters.search.replace(/'/g, "''");
-      query = query.or(`code.ilike.%${s}%,title.ilike.%${s}%,neighborhood.ilike.%${s}%`);
+  fetchProductCategories: async (): Promise<{ id: string; nome: string; slug: string; descricao: string | null }[]> => {
+    const { data, error } = await supabase
+      .from('product_categories')
+      .select('id, nome, slug, descricao')
+      .order('nome');
+    if (error) {
+      console.error('[API] Error fetching product categories:', error);
+      return [];
     }
+    return (data || []) as { id: string; nome: string; slug: string; descricao: string | null }[];
+  },
 
+  fetchProducts: async (filters: FSProductFilters = {}): Promise<FSProduct[]> => {
+    let query = (supabase as any)
+      .from('products')
+      .select('*, categoria:product_categories(id, nome, slug, descricao), variants:product_variants(*)')
+      .eq('ativo', true)
+      .order('nome');
+    if (filters.categoria_id && filters.categoria_id !== 'all') query = query.eq('categoria_id', filters.categoria_id);
+    if (filters.categoria_slug && filters.categoria_slug !== 'all') {
+      const { data: cat } = await (supabase as any).from('product_categories').select('id').eq('slug', filters.categoria_slug).maybeSingle();
+      if (cat) query = query.eq('categoria_id', cat.id);
+    }
+    if (typeof filters.price_min === 'number') query = query.gte('preco', filters.price_min);
+    if (typeof filters.price_max === 'number') query = query.lte('preco', filters.price_max);
+    if (filters.search) {
+      const q = filters.search.replace(/'/g, "''");
+      query = query.ilike('nome', `%${q}%`);
+    }
     const { data, error } = await query;
     if (error) {
-      console.error('[API] Error fetching properties:', error);
+      console.error('[API] Error fetching products:', error);
       return [];
     }
-    return (data || []).map(normalizeProperty);
+    const products = (data || []).map((p: any): FSProduct => {
+      const variants: FSProductVariant[] = (p.variants || []).map((v: any) => ({
+        id: v.id, produto_id: v.produto_id, cor: v.cor, tamanho: v.tamanho,
+        sku: v.sku ?? null, preco: Number(v.preco) || 0, estoque: Number(v.estoque) || 0,
+      }));
+      return {
+        id: p.id, nome: p.nome, descricao: p.descricao ?? null,
+        categoria_id: p.categoria_id ?? null, categoria: p.categoria ?? null,
+        preco: Number(p.preco) || 0, foto_url: p.foto_url ?? null,
+        material: p.material ?? null, ativo: !!p.ativo,
+        estoque_minimo: Number(p.estoque_minimo) || 0,
+        variants,
+        estoque_total: variants.reduce((acc, v) => acc + v.estoque, 0),
+      };
+    });
+    if (filters.only_in_stock) return products.filter((p) => p.estoque_total > 0);
+    return products;
   },
 
-  fetchPropertyById: async (id: string): Promise<Property | null> => {
+  fetchProductVariants: async (produtoId: string): Promise<FSProductVariant[]> => {
     const { data, error } = await (supabase as any)
-      .from('properties')
+      .from('product_variants')
       .select('*')
-      .eq('id', id)
-      .maybeSingle();
+      .eq('produto_id', produtoId)
+      .order('cor')
+      .order('tamanho');
     if (error) {
-      console.error('[API] Error fetching property:', error);
-      return null;
-    }
-    return data ? normalizeProperty(data) : null;
-  },
-
-  createProperty: async (input: Partial<Property>): Promise<Property> => {
-    const userId = await getCurrentUserId();
-    const payload = { ...input, owner_user_id: userId };
-    delete (payload as any).id;
-    delete (payload as any).created_at;
-    delete (payload as any).updated_at;
-    const { data, error } = await (supabase as any)
-      .from('properties')
-      .insert(payload)
-      .select()
-      .single();
-    if (error) {
-      console.error('[API] Error creating property:', error);
-      throw error;
-    }
-    return normalizeProperty(data);
-  },
-
-  updateProperty: async (id: string, updates: Partial<Property>): Promise<Property> => {
-    const payload = { ...updates };
-    delete (payload as any).id;
-    delete (payload as any).created_at;
-    delete (payload as any).updated_at;
-    const { data, error } = await (supabase as any)
-      .from('properties')
-      .update(payload)
-      .eq('id', id)
-      .select()
-      .single();
-    if (error) {
-      console.error('[API] Error updating property:', error);
-      throw error;
-    }
-    return normalizeProperty(data);
-  },
-
-  deleteProperty: async (id: string): Promise<void> => {
-    const { error } = await (supabase as any)
-      .from('properties')
-      .delete()
-      .eq('id', id);
-    if (error) {
-      console.error('[API] Error deleting property:', error);
-      throw error;
-    }
-  },
-
-  fetchPropertyInterests: async (contactId: string): Promise<PropertyInterest[]> => {
-    const { data, error } = await (supabase as any)
-      .from('property_interests')
-      .select('*, property:properties(*)')
-      .eq('contact_id', contactId)
-      .order('recommended_at', { ascending: false, nullsFirst: false })
-      .order('created_at', { ascending: false });
-    if (error) {
-      console.error('[API] Error fetching property interests:', error);
+      console.error('[API] Error fetching product variants:', error);
       return [];
     }
-    return (data || []).map((row: any) => ({
-      ...row,
-      property: row.property ? normalizeProperty(row.property) : undefined,
+    return (data || []).map((v: any) => ({
+      id: v.id, produto_id: v.produto_id, cor: v.cor, tamanho: v.tamanho,
+      sku: v.sku ?? null, preco: Number(v.preco) || 0, estoque: Number(v.estoque) || 0,
     }));
   },
 
-  fetchInterestsByProperty: async (propertyId: string): Promise<PropertyInterest[]> => {
-    const { data, error } = await (supabase as any)
-      .from('property_interests')
-      .select('*, contact:contacts(id, name, phone_number)')
-      .eq('property_id', propertyId)
-      .order('created_at', { ascending: false });
+  fetchStockMovements: async (produtoId?: string): Promise<FSStockMovement[]> => {
+    let query = (supabase as any)
+      .from('stock_movements')
+      .select('id, produto_id, variante_id, tipo, quantidade, motivo, saldo_apos, created_at')
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (produtoId) query = query.eq('produto_id', produtoId);
+    const { data, error } = await query;
     if (error) {
-      console.error('[API] Error fetching interests by property:', error);
+      console.error('[API] Error fetching stock movements:', error);
       return [];
     }
-    return (data || []) as PropertyInterest[];
+    return (data || []) as FSStockMovement[];
   },
 
-  uploadPropertyPhoto: async (file: File, propertyId: string): Promise<string | null> => {
-    const ext = file.name.split('.').pop() || 'jpg';
-    const path = `${propertyId}/${crypto.randomUUID()}.${ext}`;
-    const { error: uploadError } = await supabase.storage
-      .from('property-photos')
-      .upload(path, file, { cacheControl: '3600', upsert: false });
-    if (uploadError) {
-      console.error('[API] Error uploading property photo:', uploadError);
-      return null;
+  /** Baixa de estoque de uma venda: insert em stock_movements tipo 'saida'.
+   *  A trigger do CRM (apply_stock_movement) atualiza product_variants.estoque,
+   *  preenche saldo_apos e REJEITA a venda se o saldo ficar negativo.
+   *  quantidade deve ser positiva. Retorna o saldo após a baixa. */
+  registerSale: async (input: {
+    produto_id: string;
+    variante_id: string;
+    quantidade: number;
+    motivo?: string;
+  }): Promise<{ saldo_apos: number }> => {
+    const userId = await getCurrentUserId();
+    const { data: profile } = await supabase.from('profiles').select('org_id').eq('id', userId).maybeSingle();
+    const orgId = (profile as any)?.org_id;
+    if (!orgId) throw new Error('Usuário sem empresa (org_id) — não é possível dar baixa no estoque.');
+    if (!input.quantidade || input.quantidade <= 0) throw new Error('Quantidade da venda deve ser maior que zero.');
+    const { data, error } = await (supabase as any)
+      .from('stock_movements')
+      .insert({
+        org_id: orgId,
+        produto_id: input.produto_id,
+        variante_id: input.variante_id,
+        tipo: 'saida',
+        quantidade: Math.trunc(input.quantidade),
+        motivo: input.motivo || 'venda',
+      })
+      .select('saldo_apos')
+      .single();
+    if (error) {
+      console.error('[API] Error registering sale (stock write-off):', error);
+      throw error;
     }
-    const { data } = supabase.storage.from('property-photos').getPublicUrl(path);
-    return data.publicUrl;
+    return { saldo_apos: Number((data as any)?.saldo_apos) || 0 };
+  },
+
+  /** Ajuste/entrada de estoque: insert em stock_movements tipo 'entrada' ou
+   *  'ajuste' (ajuste aceita quantidade negativa, conforme a trigger do CRM). */
+  adjustStock: async (input: {
+    produto_id: string;
+    variante_id: string;
+    tipo: 'entrada' | 'ajuste';
+    quantidade: number;
+    motivo: string;
+  }): Promise<{ saldo_apos: number }> => {
+    const userId = await getCurrentUserId();
+    const { data: profile } = await supabase.from('profiles').select('org_id').eq('id', userId).maybeSingle();
+    const orgId = (profile as any)?.org_id;
+    if (!orgId) throw new Error('Usuário sem empresa (org_id) — não é possível ajustar o estoque.');
+    if (input.tipo === 'entrada' && input.quantidade <= 0) throw new Error('Entrada deve ter quantidade positiva.');
+    const { data, error } = await (supabase as any)
+      .from('stock_movements')
+      .insert({
+        org_id: orgId,
+        produto_id: input.produto_id,
+        variante_id: input.variante_id,
+        tipo: input.tipo,
+        quantidade: Math.trunc(input.quantidade),
+        motivo: input.motivo,
+      })
+      .select('saldo_apos')
+      .single();
+    if (error) {
+      console.error('[API] Error adjusting stock:', error);
+      throw error;
+    }
+    return { saldo_apos: Number((data as any)?.saldo_apos) || 0 };
   },
 
   // ============= Google Calendar (Fase 3) =============
@@ -1793,7 +1810,7 @@ export const api = {
   // ============= Convites por email =============
 
   /**
-   * Dispara o envio de um convite por email para o corretor (cria o usuário
+   * Dispara o envio de um convite por email para o membro da equipe (cria o usuário
    * em auth.users e envia link de definição de senha via Supabase Auth).
    * Backend: edge function `invite-team-member`.
    */
@@ -1813,36 +1830,3 @@ export const api = {
     return data as { success: true; email?: string; user_id?: string };
   },
 };
-
-function normalizeProperty(row: any): Property {
-  return {
-    id: row.id,
-    code: row.code ?? null,
-    title: row.title ?? null,
-    type: row.type ?? null,
-    transaction: row.transaction ?? null,
-    status: row.status ?? 'disponivel',
-    price_sale: row.price_sale ?? null,
-    price_rent: row.price_rent ?? null,
-    address: row.address ?? null,
-    neighborhood: row.neighborhood ?? null,
-    city: row.city ?? null,
-    state: row.state ?? null,
-    zipcode: row.zipcode ?? null,
-    area_total: row.area_total ?? null,
-    area_util: row.area_util ?? null,
-    bedrooms: row.bedrooms ?? 0,
-    suites: row.suites ?? 0,
-    bathrooms: row.bathrooms ?? 0,
-    parking_spots: row.parking_spots ?? 0,
-    condominium_fee: row.condominium_fee ?? null,
-    iptu_annual: row.iptu_annual ?? null,
-    year_built: row.year_built ?? null,
-    features: Array.isArray(row.features) ? row.features : [],
-    photos: Array.isArray(row.photos) ? row.photos : [],
-    description: row.description ?? null,
-    is_featured: !!row.is_featured,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
-}

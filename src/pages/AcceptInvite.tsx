@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 
 /**
  * Página pública /accept-invite — destino do link enviado pelo Supabase Auth
- * quando um corretor é convidado. O Supabase JS detecta automaticamente o
+ * quando um membro da equipe é convidado. O Supabase JS detecta automaticamente o
  * hash com `access_token` / `refresh_token` e dispara `onAuthStateChange`
  * com event PASSWORD_RECOVERY (ou SIGNED_IN no fluxo de invite). A página
  * espera essa sessão e mostra o formulário "Definir sua senha".
@@ -54,7 +54,7 @@ export const AcceptInvite: React.FC = () => {
       setPhase((p) => {
         if (p === 'loading') {
           setErrorMessage(
-            'Link expirado ou inválido. Solicite um novo convite ao administrador da imobiliária.',
+            'Link expirado ou inválido. Solicite um novo convite ao administrador da loja.',
           );
           return 'error';
         }
