@@ -199,7 +199,7 @@ Gere o prompt completo preenchido, mantendo TODA a estrutura XML e substituindo 
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gemini-2.5-pro',
+        model: 'gemini-3.8-flash',
         messages: [
           { role: 'user', content: metaPrompt }
         ],

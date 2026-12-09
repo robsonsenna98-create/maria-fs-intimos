@@ -1614,15 +1614,15 @@ function getModelSettings(
   
   switch (modelMode) {
     case 'flash':
-      return { model: 'gemini-2.5-flash', temperature: 0.7 };
+      return { model: 'gemini-3.5-flash-lite', temperature: 0.7 };
     case 'pro':
-      return { model: 'gemini-2.5-pro', temperature: 0.7 };
+      return { model: 'gemini-3.8-flash', temperature: 0.7 };
     case 'pro3':
-      return { model: 'gemini-2.5-pro', temperature: 0.7 };
+      return { model: 'gemini-3.8-flash', temperature: 0.7 };
     case 'adaptive':
       return getAdaptiveSettings(conversationHistory, message, contact, clientMemory);
     default:
-      return { model: 'gemini-2.5-flash', temperature: 0.7 };
+      return { model: 'gemini-3.5-flash-lite', temperature: 0.7 };
   }
 }
 
@@ -1633,7 +1633,7 @@ function getAdaptiveSettings(
   clientMemory: any
 ): { model: string; temperature: number } {
   const defaultSettings = {
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     temperature: 0.7
   };
 
@@ -1655,35 +1655,35 @@ function getAdaptiveSettings(
 
   if (isComplaint || isUrgent) {
     return {
-      model: 'gemini-2.5-pro',
+      model: 'gemini-3.8-flash',
       temperature: 0.3
     };
   }
 
   if (isSales && qualificationScore > 50) {
     return {
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       temperature: 0.5
     };
   }
 
   if (isTechnical) {
     return {
-      model: 'gemini-2.5-pro',
+      model: 'gemini-3.8-flash',
       temperature: 0.4
     };
   }
 
   if (messageCount < 5) {
     return {
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       temperature: 0.8
     };
   }
 
   if (messageCount > 15) {
     return {
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       temperature: 0.5
     };
   }
