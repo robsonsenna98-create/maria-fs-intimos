@@ -667,8 +667,12 @@ export type Database = {
           user_id: string | null
           whatsapp_access_token: string | null
           whatsapp_business_account_id: string | null
+          whatsapp_connected: boolean
+          whatsapp_connection_type: string
+          whatsapp_phone_number: string | null
           whatsapp_phone_number_id: string | null
           whatsapp_verify_token: string | null
+          evolution_api_url: string | null
         }
         Insert: {
           adaptive_response_enabled?: boolean
@@ -709,8 +713,12 @@ export type Database = {
           user_id?: string | null
           whatsapp_access_token?: string | null
           whatsapp_business_account_id?: string | null
+          whatsapp_connected?: boolean
+          whatsapp_connection_type?: string
+          whatsapp_phone_number?: string | null
           whatsapp_phone_number_id?: string | null
           whatsapp_verify_token?: string | null
+          evolution_api_url?: string | null
         }
         Update: {
           adaptive_response_enabled?: boolean
@@ -751,8 +759,12 @@ export type Database = {
           user_id?: string | null
           whatsapp_access_token?: string | null
           whatsapp_business_account_id?: string | null
+          whatsapp_connected?: boolean
+          whatsapp_connection_type?: string
+          whatsapp_phone_number?: string | null
           whatsapp_phone_number_id?: string | null
           whatsapp_verify_token?: string | null
+          evolution_api_url?: string | null
         }
         Relationships: []
       }

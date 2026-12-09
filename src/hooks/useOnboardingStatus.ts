@@ -45,6 +45,13 @@ export function useOnboardingStatus(): OnboardingStatus {
       isRequired: true,
     },
     {
+      id: 'whatsapp_qr',
+      title: 'WhatsApp QR',
+      description: 'Conecte o WhatsApp por QR Code (Evolution API)',
+      isComplete: false,
+      isRequired: false,
+    },
+    {
       id: 'agent',
       title: 'Agente',
       description: 'Configure o prompt e comportamento do agente',
@@ -117,10 +124,18 @@ export function useOnboardingStatus(): OnboardingStatus {
                 ...step,
                 isComplete: !!(settings.company_name && settings.sdr_name),
               };
-            case 'whatsapp':
+            case 'whatsapp': {
+              const metaConfigured = !!(settings.whatsapp_access_token && settings.whatsapp_phone_number_id && (settings as any).whatsapp_business_account_id);
+              const qrConnected = (settings as any).whatsapp_connection_type === 'qr' && !!(settings as any).whatsapp_connected;
               return {
                 ...step,
-                isComplete: !!(settings.whatsapp_access_token && settings.whatsapp_phone_number_id && (settings as any).whatsapp_business_account_id),
+                isComplete: metaConfigured || qrConnected,
+              };
+            }
+            case 'whatsapp_qr':
+              return {
+                ...step,
+                isComplete: (settings as any).whatsapp_connection_type === 'qr' && !!(settings as any).whatsapp_connected,
               };
             case 'agent':
               return {
@@ -142,11 +157,14 @@ export function useOnboardingStatus(): OnboardingStatus {
                 ...step,
                 isComplete: !isDefaultConfig || hasSeenWizard,
               };
-            case 'verification':
+            case 'verification': {
+              const waOk = !!(settings.whatsapp_access_token && settings.whatsapp_phone_number_id)
+                || ((settings as any).whatsapp_connection_type === 'qr' && !!(settings as any).whatsapp_connected);
               return {
                 ...step,
-                isComplete: !!(settings.company_name && settings.sdr_name && settings.whatsapp_access_token && settings.system_prompt_override),
+                isComplete: !!(settings.company_name && settings.sdr_name && waOk && settings.system_prompt_override),
               };
+            }
             case 'finish':
               return {
                 ...step,

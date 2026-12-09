@@ -29,6 +29,13 @@
       "when": 1795486879429,
       "tag": "0003_lingerie_product_types",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796772217871,
+      "tag": "0004_whatsapp_evolution_qr",
+      "breakpoints": true
     }
   ]
 }

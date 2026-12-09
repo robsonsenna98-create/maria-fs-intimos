@@ -7,6 +7,7 @@ import { useOnboardingStatus } from '@/hooks/useOnboardingStatus';
 import { useAuth } from '@/hooks/useAuth';
 import { StepIdentity } from './onboarding/StepIdentity';
 import { StepWhatsApp } from './onboarding/StepWhatsApp';
+import { EvolutionConnect } from './EvolutionConnect';
 import { StepAgent } from './onboarding/StepAgent';
 import { StepElevenLabs } from './onboarding/StepElevenLabs';
 import { StepBusinessHours } from './onboarding/StepBusinessHours';
@@ -203,6 +204,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
   const [phoneNumberId, setPhoneNumberId] = useState('');
   const [businessAccountId, setBusinessAccountId] = useState('');
   const [verifyToken, setVerifyToken] = useState('');
+
+  // Form state - WhatsApp por QR Code (Evolution API)
+  const [evolutionApiUrl, setEvolutionApiUrl] = useState('');
+  const [connectionType, setConnectionType] = useState<string | null>(null);
+  const [whatsappConnected, setWhatsappConnected] = useState(false);
+  const [whatsappPhoneNumber, setWhatsappPhoneNumber] = useState<string | null>(null);
   
   // Form state - Agent
   const [systemPrompt, setSystemPrompt] = useState('');
@@ -250,6 +257,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
           setPhoneNumberId(data.whatsapp_phone_number_id || '');
           setBusinessAccountId((data as any).whatsapp_business_account_id || '');
           setVerifyToken(data.whatsapp_verify_token || '');
+
+          // WhatsApp por QR Code (Evolution API)
+          setEvolutionApiUrl((data as any).evolution_api_url || '');
+          setConnectionType((data as any).whatsapp_connection_type || null);
+          setWhatsappConnected(!!(data as any).whatsapp_connected);
+          setWhatsappPhoneNumber((data as any).whatsapp_phone_number || null);
           
           // Agent - usar prompt padrão se vazio
           setSystemPrompt(data.system_prompt_override || DEFAULT_NINA_PROMPT);
@@ -305,21 +318,29 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
         if (!accessToken?.trim()) issues.push('Access Token está vazio');
         if (!phoneNumberId?.trim()) issues.push('Phone Number ID está vazio');
         break;
-      case 2: // Agent
-        console.log('[OnboardingWizard] Step 2 (Agent) values:', { 
+      case 2: // WhatsApp por QR Code (Evolution API, opcional)
+        console.log('[OnboardingWizard] Step 2 (WhatsApp QR) values:', {
+          evolutionApiUrl: evolutionApiUrl || 'EMPTY',
+          connectionType,
+          whatsappConnected,
+        });
+        // Sem validação obrigatória — o QR pode ser conectado depois
+        break;
+      case 3: // Agent
+        console.log('[OnboardingWizard] Step 3 (Agent) values:', {
           systemPrompt: systemPrompt ? `${systemPrompt.substring(0, 30)}...` : 'EMPTY',
           aiModelMode
         });
         // System prompt has default, so no validation needed
         break;
-      case 3: // ElevenLabs (optional)
-        console.log('[OnboardingWizard] Step 3 (ElevenLabs) values:', { 
+      case 4: // ElevenLabs (optional)
+        console.log('[OnboardingWizard] Step 4 (ElevenLabs) values:', {
           elevenLabsApiKey: elevenLabsApiKey ? '***configured***' : 'EMPTY',
           audioResponseEnabled
         });
         break;
-      case 4: // Business Hours (optional)
-        console.log('[OnboardingWizard] Step 4 (BusinessHours) values:', { 
+      case 5: // Business Hours (optional)
+        console.log('[OnboardingWizard] Step 5 (BusinessHours) values:', {
           timezone, businessHoursStart, businessHoursEnd, businessDays
         });
         break;
@@ -332,7 +353,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
     }
     
     return { valid: issues.length === 0, issues };
-  }, [companyName, sdrName, accessToken, phoneNumberId, businessAccountId, verifyToken, 
+  }, [companyName, sdrName, accessToken, phoneNumberId, businessAccountId, verifyToken,
+      evolutionApiUrl, connectionType, whatsappConnected,
       systemPrompt, aiModelMode, elevenLabsApiKey, audioResponseEnabled,
       timezone, businessHoursStart, businessHoursEnd, businessDays]);
 
@@ -405,6 +427,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
         whatsapp_phone_number_id: phoneNumberId?.trim() || null,
         whatsapp_business_account_id: businessAccountId?.trim() || null,
         whatsapp_verify_token: verifyToken?.trim() || null,
+
+        // WhatsApp por QR Code (Evolution API) — só a URL é salva;
+        // a chave nunca vai para o banco (segredo EVOLUTION_API_KEY)
+        evolution_api_url: evolutionApiUrl?.trim() || null,
         
         // Agent - use default prompt if empty
         system_prompt_override: systemPrompt?.trim() || DEFAULT_NINA_PROMPT,
@@ -461,6 +487,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
           })
           .select()
           .single();
+      }
+
+      // Se a migration 0004 ainda não foi aplicada, a coluna evolution_api_url
+      // não existe e o save falha — tenta de novo sem ela (o QR fica para
+      // depois da migration, sem quebrar o restante do onboarding).
+      if (result.error && result.error.message.includes('evolution_api_url')) {
+        console.warn('[OnboardingWizard] Colunas do QR ainda não existem no banco — salvando sem evolution_api_url');
+        const { evolution_api_url: _evo, ...settingsWithoutQr } = settings as any;
+        result = existing
+          ? await supabase.from('nina_settings').update(settingsWithoutQr).eq('id', existing.id).select().single()
+          : await supabase.from('nina_settings').insert({ ...settingsWithoutQr, user_id: null }).select().single();
       }
 
       // Step 4: Check result
@@ -532,7 +569,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
       setIsSaving(false);
     }
   }, [
-    user, activeStep, companyName, sdrName, accessToken, phoneNumberId, businessAccountId, verifyToken, 
+    user, activeStep, companyName, sdrName, accessToken, phoneNumberId, businessAccountId, verifyToken,
+    evolutionApiUrl,
     systemPrompt, aiModelMode, elevenLabsApiKey, elevenLabsVoiceId, elevenLabsModel,
     audioResponseEnabled, elevenLabsStability, elevenLabsSimilarityBoost, elevenLabsSpeed,
     timezone, businessHoursStart, businessHoursEnd, businessDays, refetch
@@ -604,7 +642,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
   };
 
   const isOptionalStep = (stepId: string) => {
-    return ['elevenlabs', 'business_hours'].includes(stepId);
+    return ['whatsapp_qr', 'elevenlabs', 'business_hours'].includes(stepId);
   };
 
   const renderStep = () => {
@@ -634,6 +672,30 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
         );
       case 2:
         return (
+          <EvolutionConnect
+            evolutionApiUrl={evolutionApiUrl}
+            onEvolutionApiUrlChange={setEvolutionApiUrl}
+            connectionType={connectionType}
+            whatsappConnected={whatsappConnected}
+            whatsappPhoneNumber={whatsappPhoneNumber}
+            onStatusChange={async () => {
+              const { data } = await supabase
+                .from('nina_settings')
+                .select('whatsapp_connection_type, whatsapp_connected, whatsapp_phone_number, evolution_api_url')
+                .limit(1)
+                .maybeSingle();
+              if (data) {
+                setConnectionType((data as any).whatsapp_connection_type || null);
+                setWhatsappConnected(!!(data as any).whatsapp_connected);
+                setWhatsappPhoneNumber((data as any).whatsapp_phone_number || null);
+                setEvolutionApiUrl((data as any).evolution_api_url || '');
+              }
+              await refetch();
+            }}
+          />
+        );
+      case 3:
+        return (
           <StepAgent
             systemPrompt={systemPrompt}
             aiModelMode={aiModelMode}
@@ -642,7 +704,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
             onGeneratePrompt={() => setShowPromptGenerator(true)}
           />
         );
-      case 3:
+      case 4:
         return (
           <StepElevenLabs
             elevenLabsApiKey={elevenLabsApiKey}
@@ -661,7 +723,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
             onSpeedChange={setElevenLabsSpeed}
           />
         );
-      case 4:
+      case 5:
         return (
           <StepBusinessHours
             timezone={timezone}
@@ -674,13 +736,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ isOpen, onCl
             onBusinessDaysChange={setBusinessDays}
           />
         );
-      case 5:
+      case 6:
         return (
           <StepVerification
             onAllChecked={setVerificationPassed}
           />
         );
-      case 6:
+      case 7:
         return (
           <StepFinish
             steps={steps}

@@ -1,17 +1,22 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle, useRef } from 'react';
-import { Save, MessageSquare, Mic, Eye, EyeOff, Copy, Check, Loader2, Send, ChevronDown, Volume2, Download, Upload, FileAudio, HelpCircle, Calendar } from 'lucide-react';
+import { Save, MessageSquare, Mic, Eye, EyeOff, Copy, Check, Loader2, Send, ChevronDown, Volume2, Download, Upload, FileAudio, HelpCircle, Calendar, QrCode } from 'lucide-react';
 import { Button } from '../Button';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import { useCompanySettings } from '@/hooks/useCompanySettings';
 import { useAuth } from '@/hooks/useAuth';
+import { EvolutionConnect } from '@/components/EvolutionConnect';
 
 interface NinaSettings {
   id?: string;
   whatsapp_access_token: string | null;
   whatsapp_phone_number_id: string | null;
   whatsapp_verify_token: string | null;
+  whatsapp_connection_type: string | null;
+  whatsapp_connected: boolean;
+  whatsapp_phone_number: string | null;
+  evolution_api_url: string | null;
   elevenlabs_api_key: string | null;
   elevenlabs_voice_id: string;
   elevenlabs_model: string | null;
@@ -108,6 +113,10 @@ const ApiSettings = forwardRef<ApiSettingsRef>((props, ref) => {
     whatsapp_access_token: null,
     whatsapp_phone_number_id: null,
     whatsapp_verify_token: generateUniqueToken(),
+    whatsapp_connection_type: null,
+    whatsapp_connected: false,
+    whatsapp_phone_number: null,
+    evolution_api_url: null,
     elevenlabs_api_key: null,
     elevenlabs_voice_id: '33B4UnXyTNbgLmdEDh5P',
     elevenlabs_model: 'eleven_turbo_v2_5',
@@ -248,6 +257,10 @@ const ApiSettings = forwardRef<ApiSettingsRef>((props, ref) => {
         whatsapp_access_token: data.whatsapp_access_token,
         whatsapp_phone_number_id: data.whatsapp_phone_number_id,
         whatsapp_verify_token: uniqueToken,
+        whatsapp_connection_type: (data as any).whatsapp_connection_type ?? null,
+        whatsapp_connected: !!(data as any).whatsapp_connected,
+        whatsapp_phone_number: (data as any).whatsapp_phone_number ?? null,
+        evolution_api_url: (data as any).evolution_api_url ?? null,
         elevenlabs_api_key: data.elevenlabs_api_key,
         elevenlabs_voice_id: data.elevenlabs_voice_id,
         elevenlabs_model: data.elevenlabs_model,
@@ -280,26 +293,39 @@ const ApiSettings = forwardRef<ApiSettingsRef>((props, ref) => {
       }
 
       // Update global settings (no user_id filter - RLS handles admin check)
-      const { error } = await supabase
+      const updatePayload: Record<string, unknown> = {
+        whatsapp_access_token: settings.whatsapp_access_token,
+        whatsapp_phone_number_id: settings.whatsapp_phone_number_id,
+        whatsapp_verify_token: settings.whatsapp_verify_token,
+        evolution_api_url: settings.evolution_api_url,
+        elevenlabs_api_key: settings.elevenlabs_api_key,
+        elevenlabs_voice_id: settings.elevenlabs_voice_id,
+        elevenlabs_model: settings.elevenlabs_model,
+        elevenlabs_stability: settings.elevenlabs_stability,
+        elevenlabs_similarity_boost: settings.elevenlabs_similarity_boost,
+        elevenlabs_style: settings.elevenlabs_style,
+        elevenlabs_speed: settings.elevenlabs_speed,
+        elevenlabs_speaker_boost: settings.elevenlabs_speaker_boost,
+        audio_response_enabled: settings.audio_response_enabled,
+        serra_api_key: settings.serra_api_key,
+        serra_api_url: settings.serra_api_url,
+        updated_at: new Date().toISOString(),
+      };
+      let { error } = await supabase
         .from('nina_settings')
-        .update({
-          whatsapp_access_token: settings.whatsapp_access_token,
-          whatsapp_phone_number_id: settings.whatsapp_phone_number_id,
-          whatsapp_verify_token: settings.whatsapp_verify_token,
-          elevenlabs_api_key: settings.elevenlabs_api_key,
-          elevenlabs_voice_id: settings.elevenlabs_voice_id,
-          elevenlabs_model: settings.elevenlabs_model,
-          elevenlabs_stability: settings.elevenlabs_stability,
-          elevenlabs_similarity_boost: settings.elevenlabs_similarity_boost,
-          elevenlabs_style: settings.elevenlabs_style,
-          elevenlabs_speed: settings.elevenlabs_speed,
-          elevenlabs_speaker_boost: settings.elevenlabs_speaker_boost,
-          audio_response_enabled: settings.audio_response_enabled,
-          serra_api_key: settings.serra_api_key,
-          serra_api_url: settings.serra_api_url,
-          updated_at: new Date().toISOString(),
-        })
+        .update(updatePayload)
         .eq('id', settings.id!);
+
+      // Se a migration 0004 ainda não foi aplicada, a coluna evolution_api_url
+      // não existe — tenta de novo sem ela, sem quebrar o restante do save.
+      if (error && error.message.includes('evolution_api_url')) {
+        console.warn('[ApiSettings] Colunas do QR ainda não existem no banco — salvando sem evolution_api_url');
+        delete updatePayload.evolution_api_url;
+        ({ error } = await supabase
+          .from('nina_settings')
+          .update(updatePayload)
+          .eq('id', settings.id!));
+      }
 
       if (error) throw error;
 
@@ -668,6 +694,32 @@ const ApiSettings = forwardRef<ApiSettingsRef>((props, ref) => {
             </div>
           </Collapsible.Content>
         </Collapsible.Root>
+      </div>
+
+      {/* WhatsApp por QR Code (Evolution API) */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-3">
+            <QrCode className="w-5 h-5 text-emerald-400" />
+            <h3 className="font-semibold text-white">WhatsApp por QR Code (Evolution API)</h3>
+          </div>
+          <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium ${
+            settings.whatsapp_connection_type === 'qr' && settings.whatsapp_connected
+              ? 'bg-emerald-500/10 text-emerald-400'
+              : 'bg-amber-500/10 text-amber-400'
+          }`}>
+            <span className={`h-2 w-2 rounded-full ${settings.whatsapp_connection_type === 'qr' && settings.whatsapp_connected ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
+            {settings.whatsapp_connection_type === 'qr' && settings.whatsapp_connected ? 'Conectado' : 'Aguardando'}
+          </div>
+        </div>
+        <EvolutionConnect
+          evolutionApiUrl={settings.evolution_api_url || ''}
+          onEvolutionApiUrlChange={(v) => setSettings({ ...settings, evolution_api_url: v.trim() || null })}
+          connectionType={settings.whatsapp_connection_type}
+          whatsappConnected={settings.whatsapp_connected}
+          whatsappPhoneNumber={settings.whatsapp_phone_number}
+          onStatusChange={loadSettings}
+        />
       </div>
 
       {/* ElevenLabs */}

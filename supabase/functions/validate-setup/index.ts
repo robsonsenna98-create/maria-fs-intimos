@@ -103,8 +103,58 @@ serve(async (req) => {
         });
       }
 
-      // Check WhatsApp
-      if (settings.whatsapp_access_token && settings.whatsapp_phone_number_id) {
+      // Check WhatsApp (Meta ou QR/Evolution)
+      if ((settings as any).whatsapp_connection_type === 'qr') {
+        const evoUrl = (settings as any).evolution_api_url;
+        const evoKey = Deno.env.get('EVOLUTION_API_KEY');
+        if (!evoUrl || !evoKey) {
+          results.push({
+            component: 'whatsapp',
+            status: 'error',
+            message: 'WhatsApp por QR não configurado',
+            details: 'Preencha a URL da Evolution API e salve a chave como segredo EVOLUTION_API_KEY',
+          });
+        } else {
+          try {
+            const stateRes = await fetch(
+              `${String(evoUrl).replace(/\/$/, '')}/instance/connectionState/fs-intimos`,
+              { headers: { apikey: evoKey } },
+            );
+            if (stateRes.ok) {
+              const stateData = await stateRes.json().catch(() => ({}));
+              const state = stateData?.state || stateData?.instance?.state;
+              if (state === 'open') {
+                results.push({
+                  component: 'whatsapp',
+                  status: 'ok',
+                  message: `WhatsApp conectado por QR: ${(settings as any).whatsapp_phone_number || 'Ativo'}`,
+                });
+              } else {
+                results.push({
+                  component: 'whatsapp',
+                  status: 'error',
+                  message: 'WhatsApp por QR desconectado',
+                  details: 'Escaneie o QR Code em Configurações > WhatsApp',
+                });
+              }
+            } else {
+              results.push({
+                component: 'whatsapp',
+                status: 'warning',
+                message: 'Não foi possível validar a conexão Evolution',
+                details: `Servidor respondeu ${stateRes.status}`,
+              });
+            }
+          } catch (e) {
+            results.push({
+              component: 'whatsapp',
+              status: 'warning',
+              message: 'Não foi possível validar WhatsApp por QR',
+              details: 'Erro de conexão com a Evolution API',
+            });
+          }
+        }
+      } else if (settings.whatsapp_access_token && settings.whatsapp_phone_number_id) {
         // Test WhatsApp API connection
         try {
           const waResponse = await fetch(

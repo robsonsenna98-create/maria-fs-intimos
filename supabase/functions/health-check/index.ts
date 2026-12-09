@@ -107,36 +107,74 @@ Deno.serve(async (req) => {
         message: 'Configurações não encontradas. Execute o onboarding.',
       });
     } else {
-      // Check WhatsApp configuration
-      const whatsappConfigured = !!(
-        settings.whatsapp_access_token &&
-        settings.whatsapp_phone_number_id
-      );
-
-      if (whatsappConfigured) {
-        results.push({
-          component: 'whatsapp',
-          status: 'ok',
-          message: 'WhatsApp está configurado',
-          details: {
-            hasAccessToken: !!settings.whatsapp_access_token,
-            hasPhoneNumberId: !!settings.whatsapp_phone_number_id,
-            hasBusinessAccountId: !!settings.whatsapp_business_account_id,
-            hasVerifyToken: !!settings.whatsapp_verify_token,
-          },
-        });
+      // Check WhatsApp configuration (Meta ou QR/Evolution)
+      if (settings.whatsapp_connection_type === 'qr') {
+        const evoUrl = (settings as any).evolution_api_url;
+        const evoKey = Deno.env.get('EVOLUTION_API_KEY');
+        if (!evoUrl || !evoKey) {
+          results.push({
+            component: 'whatsapp',
+            status: 'warning',
+            message: 'WhatsApp por QR sem URL ou chave da Evolution configuradas',
+            details: {
+              hasEvolutionUrl: !!evoUrl,
+              hasEvolutionKey: !!evoKey,
+            },
+          });
+        } else if (!(settings as any).whatsapp_connected) {
+          results.push({
+            component: 'whatsapp',
+            status: 'warning',
+            message: 'WhatsApp por QR configurado, mas não conectado — escaneie o QR Code',
+            details: {
+              hasEvolutionUrl: true,
+              hasEvolutionKey: true,
+              connected: false,
+            },
+          });
+        } else {
+          results.push({
+            component: 'whatsapp',
+            status: 'ok',
+            message: `WhatsApp conectado por QR Code: ${(settings as any).whatsapp_phone_number || 'Ativo'}`,
+            details: {
+              connectionType: 'qr',
+              connected: true,
+              phoneNumber: (settings as any).whatsapp_phone_number || null,
+            },
+          });
+        }
       } else {
-        results.push({
-          component: 'whatsapp',
-          status: 'warning',
-          message: 'WhatsApp não está totalmente configurado',
-          details: {
-            hasAccessToken: !!settings.whatsapp_access_token,
-            hasPhoneNumberId: !!settings.whatsapp_phone_number_id,
-            hasBusinessAccountId: !!settings.whatsapp_business_account_id,
-            hasVerifyToken: !!settings.whatsapp_verify_token,
-          },
-        });
+        const whatsappConfigured = !!(
+          settings.whatsapp_access_token &&
+          settings.whatsapp_phone_number_id
+        );
+
+        if (whatsappConfigured) {
+          results.push({
+            component: 'whatsapp',
+            status: 'ok',
+            message: 'WhatsApp está configurado',
+            details: {
+              hasAccessToken: !!settings.whatsapp_access_token,
+              hasPhoneNumberId: !!settings.whatsapp_phone_number_id,
+              hasBusinessAccountId: !!settings.whatsapp_business_account_id,
+              hasVerifyToken: !!settings.whatsapp_verify_token,
+            },
+          });
+        } else {
+          results.push({
+            component: 'whatsapp',
+            status: 'warning',
+            message: 'WhatsApp não está totalmente configurado',
+            details: {
+              hasAccessToken: !!settings.whatsapp_access_token,
+              hasPhoneNumberId: !!settings.whatsapp_phone_number_id,
+              hasBusinessAccountId: !!settings.whatsapp_business_account_id,
+              hasVerifyToken: !!settings.whatsapp_verify_token,
+            },
+          });
+        }
       }
 
       // Check company identity

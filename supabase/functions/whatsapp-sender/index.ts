@@ -108,7 +108,7 @@ serve(async (req) => {
             if (userId) {
               const { data } = await supabase
                 .from('nina_settings')
-                .select('whatsapp_access_token, whatsapp_phone_number_id')
+                .select('*')
                 .eq('user_id', userId)
                 .maybeSingle();
               settingsData = data;
@@ -119,7 +119,7 @@ serve(async (req) => {
               console.log('[Sender] No user-specific settings, trying global...');
               const { data } = await supabase
                 .from('nina_settings')
-                .select('whatsapp_access_token, whatsapp_phone_number_id')
+                .select('*')
                 .is('user_id', null)
                 .maybeSingle();
               settingsData = data;
@@ -130,7 +130,7 @@ serve(async (req) => {
               console.log('[Sender] No global settings, fetching any with WhatsApp...');
               const { data } = await supabase
                 .from('nina_settings')
-                .select('whatsapp_access_token, whatsapp_phone_number_id')
+                .select('*')
                 .not('whatsapp_phone_number_id', 'is', null)
                 .limit(1)
                 .maybeSingle();
@@ -142,7 +142,13 @@ serve(async (req) => {
               throw new Error('Settings not found');
             }
 
-            if (!settingsData.whatsapp_access_token || !settingsData.whatsapp_phone_number_id) {
+            // Roteamento: QR (Evolution) ou Meta (Cloud API)
+            if (settingsData.whatsapp_connection_type === 'qr') {
+              if (!settingsData.evolution_api_url || !settingsData.whatsapp_connected) {
+                console.error('[Sender] WhatsApp por QR não configurado/conectado');
+                throw new Error('WhatsApp por QR não configurado ou desconectado — escaneie o QR Code em Configurações > WhatsApp');
+              }
+            } else if (!settingsData.whatsapp_access_token || !settingsData.whatsapp_phone_number_id) {
               console.error('[Sender] WhatsApp not configured in settings');
               throw new Error('WhatsApp not configured');
             }
@@ -224,69 +230,13 @@ async function sendMessage(supabase: any, settings: any, queueItem: any) {
 
   const recipient = contact.whatsapp_id || contact.phone_number;
 
-  // Build WhatsApp API payload
-  let payload: any = {
-    messaging_product: 'whatsapp',
-    recipient_type: 'individual',
-    to: recipient
-  };
-
-  switch (queueItem.message_type) {
-    case 'text':
-      payload.type = 'text';
-      payload.text = { body: queueItem.content };
-      break;
-    
-    case 'image':
-      payload.type = 'image';
-      payload.image = { 
-        link: queueItem.media_url,
-        caption: queueItem.content || undefined
-      };
-      break;
-    
-    case 'audio':
-      payload.type = 'audio';
-      payload.audio = { link: queueItem.media_url };
-      break;
-    
-    case 'document':
-      payload.type = 'document';
-      payload.document = { 
-        link: queueItem.media_url,
-        filename: queueItem.content || 'document'
-      };
-      break;
-    
-    default:
-      payload.type = 'text';
-      payload.text = { body: queueItem.content };
+  // Rota QR (Evolution API) ou Meta (Cloud API)
+  let whatsappMessageId: string | undefined;
+  if (settings.whatsapp_connection_type === 'qr') {
+    whatsappMessageId = await sendViaEvolution(settings, queueItem, recipient);
+  } else {
+    whatsappMessageId = await sendViaMeta(settings, queueItem, recipient);
   }
-
-  console.log('[Sender] WhatsApp API payload:', JSON.stringify(payload, null, 2));
-
-  // Send via WhatsApp Cloud API
-  const response = await fetch(
-    `${WHATSAPP_API_URL}/${settings.whatsapp_phone_number_id}/messages`,
-    {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${settings.whatsapp_access_token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(payload)
-    }
-  );
-
-  const responseData = await response.json();
-
-  if (!response.ok) {
-    console.error('[Sender] WhatsApp API error:', responseData);
-    throw new Error(responseData.error?.message || 'WhatsApp API error');
-  }
-
-  const whatsappMessageId = responseData.messages?.[0]?.id;
-  console.log('[Sender] Message sent, WA ID:', whatsappMessageId);
 
   // Update or create message record in database
   if (queueItem.message_id) {
@@ -333,4 +283,120 @@ async function sendMessage(supabase: any, settings: any, queueItem: any) {
     .from('conversations')
     .update({ last_message_at: new Date().toISOString() })
     .eq('id', queueItem.conversation_id);
+}
+
+const EVOLUTION_INSTANCE_NAME = 'fs-intimos';
+
+// Envio via Meta WhatsApp Cloud API (rota original).
+async function sendViaMeta(settings: any, queueItem: any, recipient: string): Promise<string | undefined> {
+  let payload: any = {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: recipient,
+  };
+
+  switch (queueItem.message_type) {
+    case 'text':
+      payload.type = 'text';
+      payload.text = { body: queueItem.content };
+      break;
+    case 'image':
+      payload.type = 'image';
+      payload.image = {
+        link: queueItem.media_url,
+        caption: queueItem.content || undefined,
+      };
+      break;
+    case 'audio':
+      payload.type = 'audio';
+      payload.audio = { link: queueItem.media_url };
+      break;
+    case 'document':
+      payload.type = 'document';
+      payload.document = {
+        link: queueItem.media_url,
+        filename: queueItem.content || 'document',
+      };
+      break;
+    default:
+      payload.type = 'text';
+      payload.text = { body: queueItem.content };
+  }
+
+  console.log('[Sender] WhatsApp API payload:', JSON.stringify(payload, null, 2));
+
+  const response = await fetch(
+    `${WHATSAPP_API_URL}/${settings.whatsapp_phone_number_id}/messages`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${settings.whatsapp_access_token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  const responseData = await response.json();
+
+  if (!response.ok) {
+    console.error('[Sender] WhatsApp API error:', responseData);
+    throw new Error(responseData.error?.message || 'WhatsApp API error');
+  }
+
+  const whatsappMessageId = responseData.messages?.[0]?.id;
+  console.log('[Sender] Message sent, WA ID:', whatsappMessageId);
+  return whatsappMessageId;
+}
+
+// Envio via Evolution API (rota QR Code). A chave vem do segredo de
+// edge function EVOLUTION_API_KEY — nunca do banco.
+async function sendViaEvolution(settings: any, queueItem: any, recipient: string): Promise<string | undefined> {
+  const apiKey = Deno.env.get('EVOLUTION_API_KEY');
+  const baseUrl = String(settings.evolution_api_url || '').replace(/\/$/, '');
+  if (!apiKey || !baseUrl) {
+    throw new Error('URL e chave da Evolution não configuradas. Preencha a URL em Configurações > WhatsApp e salve a chave como segredo EVOLUTION_API_KEY no Supabase.');
+  }
+
+  const digits = String(recipient).replace(/\D/g, '');
+  const number = digits.startsWith('55') ? digits : `55${digits}`;
+
+  let endpoint: string;
+  let payload: any;
+  switch (queueItem.message_type) {
+    case 'image':
+      endpoint = `${baseUrl}/message/sendMedia/${EVOLUTION_INSTANCE_NAME}`;
+      payload = { number, mediatype: 'image', media: queueItem.media_url, caption: queueItem.content || '' };
+      break;
+    case 'audio':
+      endpoint = `${baseUrl}/message/sendWhatsAppAudio/${EVOLUTION_INSTANCE_NAME}`;
+      payload = { number, audio: queueItem.media_url };
+      break;
+    case 'document':
+      endpoint = `${baseUrl}/message/sendMedia/${EVOLUTION_INSTANCE_NAME}`;
+      payload = { number, mediatype: 'document', media: queueItem.media_url, caption: queueItem.content || '', fileName: 'document' };
+      break;
+    default:
+      endpoint = `${baseUrl}/message/sendText/${EVOLUTION_INSTANCE_NAME}`;
+      payload = { number, text: queueItem.content };
+  }
+
+  console.log('[Sender] Evolution send:', endpoint);
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'apikey': apiKey },
+    body: JSON.stringify(payload),
+  });
+  const responseText = await response.text();
+  console.log(`[Sender] Evolution response (${response.status}): ${responseText.substring(0, 500)}`);
+
+  if (!response.ok) {
+    throw new Error(`Evolution API error (${response.status}): ${responseText.substring(0, 200)}`);
+  }
+
+  let responseData: any = {};
+  try { responseData = JSON.parse(responseText); } catch {}
+  const whatsappMessageId = responseData?.key?.id || responseData?.messageId || responseData?.id;
+  console.log('[Sender] Message sent via Evolution, WA ID:', whatsappMessageId);
+  return whatsappMessageId;
 }
