@@ -89,6 +89,8 @@ serve(async (req) => {
 
     switch (payload.event) {
       case 'messages.upsert':
+        // Receber uma mensagem prova que a instância está conectada.
+        await supabase.from('nina_settings').update({ whatsapp_connected: true }).is('user_id', null);
         await processMessageUpsert(payload, supabase, supabaseUrl, supabaseServiceKey);
         break;
       case 'messages.update':
@@ -447,19 +449,18 @@ async function processConnectionUpdate(payload: EvolutionWebhookPayload, supabas
   const data = payload.data;
   const state = data?.state || data?.connection;
 
-  let connected: boolean;
-  switch (state) {
-    case 'open':
-    case 'connected':
-      connected = true;
-      break;
-    default:
-      connected = false;
+  // A conexão oscila com estados transitórios (connecting, qrcode, etc.).
+  // Só 'open'/'connected' confirma conexão e só 'close' confirma queda.
+  // Estados transitórios não alteram o flag — antes, qualquer estado
+  // diferente de 'open' marcava whatsapp_connected=false e o
+  // whatsapp-sender recusava todos os envios.
+  if (state === 'open' || state === 'connected') {
+    await supabase.from('nina_settings').update({ whatsapp_connected: true }).is('user_id', null);
+    console.log('[evolution-webhook] Updated connection status: connected=true');
+  } else if (state === 'close' || state === 'closed' || state === 'disconnected') {
+    await supabase.from('nina_settings').update({ whatsapp_connected: false }).is('user_id', null);
+    console.log('[evolution-webhook] Updated connection status: connected=false');
+  } else {
+    console.log(`[evolution-webhook] Ignored transient connection state: ${state}`);
   }
-
-  await supabase
-    .from('nina_settings')
-    .update({ whatsapp_connected: connected })
-    .is('user_id', null);
-  console.log(`[evolution-webhook] Updated connection status: connected=${connected}`);
 }
